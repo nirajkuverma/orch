@@ -5,6 +5,7 @@ import { SettingsService } from '../domain/settings/service.js';
 import { SecretsService } from '../domain/secrets/service.js';
 import { WorkspaceService } from '../domain/workspaces/service.js';
 import { ProviderService } from '../domain/provider/service.js';
+import { ToolsService } from '../domain/tools/service.js';
 
 /** All domain services, built once per process from a Database handle. */
 export interface Services {
@@ -15,6 +16,7 @@ export interface Services {
   secrets: SecretsService;
   workspaces: WorkspaceService;
   provider: ProviderService;
+  tools: ToolsService;
 }
 
 export function buildServices(db: Database): Services {
@@ -26,5 +28,6 @@ export function buildServices(db: Database): Services {
     secrets: new SecretsService(db),
     workspaces: new WorkspaceService(db),
     provider: new ProviderService(db),
+    tools: new ToolsService(db),
   };
 }
