@@ -12,6 +12,12 @@ import {
 } from '../middleware.js';
 import { signedDownloadUrl } from '../../../lib/storage.js';
 import { enqueueIngest } from '../../../lib/queue.js';
+import { retrieve } from '../../../domain/knowledge/retrieve.js';
+
+const SearchBody = z.object({
+  query: z.string().min(1).max(300),
+  collection_id: z.string().optional(),
+});
 
 // Upload cap is enforced again in the service against workspace settings.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 60 * 1024 * 1024 } });
@@ -207,6 +213,32 @@ export function documentRoutes(): Router {
         targetId: String(req.params.id),
       });
       res.json({ ok: true });
+    }),
+  );
+
+  // Search tester (spec §6, §14.1): run keyword retrieval and return ranked
+  // chunks with scores. Read-only; does not touch any session's seen_chunks.
+  r.post(
+    '/knowledge/search',
+    requireAuth,
+    requireWorkspace,
+    requireRole('viewer'),
+    asyncHandler(async (req, res) => {
+      const wsId = currentWorkspaceId(req);
+      const parsed = SearchBody.safeParse(req.body);
+      if (!parsed.success) throw badRequest('invalid_body', 'query is required');
+      const s = await req.services.settings.get(wsId);
+      const result = await retrieve(req.services.db, {
+        workspaceId: wsId,
+        query: parsed.data.query,
+        collectionId: parsed.data.collection_id,
+        settings: {
+          searchLimit: s.search_limit,
+          excerptChars: s.excerpt_chars,
+          minRelativeScore: s.min_relative_score,
+        },
+      });
+      res.json({ ok: true, ...result });
     }),
   );
 

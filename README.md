@@ -61,7 +61,10 @@ See the build plan. Status:
 - [x] **M3** Knowledge ingestion — uploads (magic-byte + SHA-256 dedup),
       S3 storage, parsers (PDF/DOCX/XLSX/MD/TXT), clean/chunk/index pipeline,
       atomic chunk swap on replace, BullMQ ingest worker.
-- [ ] M4 Retrieval (keyword-only)
+- [x] **M4** Retrieval (keyword-only) — query prep, `websearch_to_tsquery`
+      candidate search (published/ready only), RRF-ready fusion with relative
+      floor + neighbour merge + per-doc cap, `search_knowledge` /
+      `get_document_section` built-ins, search tester.
 - [ ] M5 Orchestration loop & public chat API
 - [ ] M6 Widget + platform wrappers
 - [ ] M7 Admin observability & SPA
