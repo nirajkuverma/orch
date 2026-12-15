@@ -1,9 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
-import { workspaces, workspaceMembers } from '../../db/schema.js';
+import { workspaces, workspaceMembers, tools } from '../../db/schema.js';
 import type { Role } from '@orch/shared';
 import { SettingsService } from '../settings/service.js';
+import { BUILTIN_DEFINITIONS } from '../tools/builtins.js';
 
 export class WorkspaceService {
   constructor(private readonly db: Database) {}
@@ -32,7 +33,29 @@ export class WorkspaceService {
     });
 
     await new SettingsService(this.db).ensureDefaults(ws!.id);
+    await this.seedBuiltinTools(ws!.id);
     return { id: ws!.id };
+  }
+
+  /** Seed the built-in tool rows (spec §9.1) so the loop can offer and run them. */
+  private async seedBuiltinTools(workspaceId: string): Promise<void> {
+    let sort = 0;
+    for (const def of Object.values(BUILTIN_DEFINITIONS)) {
+      await this.db
+        .insert(tools)
+        .values({
+          workspaceId,
+          name: def.name,
+          description: def.description ?? '',
+          parametersSchemaJson: def.parametersSchema,
+          kind: 'builtin',
+          builtinHandler: def.builtinHandler,
+          receivesPii: def.receivesPii ?? false,
+          sideEffects: def.sideEffects ?? false,
+          sortOrder: sort++,
+        })
+        .onConflictDoNothing();
+    }
   }
 
   async addMember(workspaceId: string, userId: string, role: Role): Promise<void> {

@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import { sql } from 'drizzle-orm';
 import { baseContext, errorHandler } from './middleware/common.js';
 import { adminRouter } from './admin/index.js';
+import { publicRouter } from './public/routes.js';
 import type { Services } from './services.js';
 
 /**
@@ -28,6 +29,7 @@ export function buildApp(services: Services): Express {
   });
 
   app.use('/v1/admin', adminRouter());
+  app.use('/v1/widget', publicRouter());
 
   app.use(errorHandler());
   return app;

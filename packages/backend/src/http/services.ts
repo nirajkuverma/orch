@@ -8,6 +8,8 @@ import { ProviderService } from '../domain/provider/service.js';
 import { ToolsService } from '../domain/tools/service.js';
 import { KnowledgeService } from '../domain/knowledge/service.js';
 import { registerKnowledgeBuiltins } from '../domain/knowledge/builtins.js';
+import { SessionsService } from '../domain/sessions/service.js';
+import { LeadsService, registerLeadBuiltin } from '../domain/leads/service.js';
 import { enqueueIngest } from '../lib/queue.js';
 
 /** All domain services, built once per process from a Database handle. */
@@ -21,11 +23,14 @@ export interface Services {
   provider: ProviderService;
   tools: ToolsService;
   knowledge: KnowledgeService;
+  sessions: SessionsService;
+  leads: LeadsService;
 }
 
 export function buildServices(db: Database): Services {
   // Register built-in tool handlers that need the Database handle (spec §9.1).
   registerKnowledgeBuiltins(db);
+  registerLeadBuiltin(db);
   return {
     db,
     auth: new AuthService(db),
@@ -36,5 +41,7 @@ export function buildServices(db: Database): Services {
     provider: new ProviderService(db),
     tools: new ToolsService(db),
     knowledge: new KnowledgeService(db, enqueueIngest),
+    sessions: new SessionsService(db),
+    leads: new LeadsService(db),
   };
 }

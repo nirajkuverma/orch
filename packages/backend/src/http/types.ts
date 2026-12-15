@@ -12,6 +12,15 @@ export interface RequestAuth {
   role?: Role;
 }
 
+/** Resolved widget-key context for public API requests. */
+export interface WidgetContext {
+  workspaceId: string;
+  keyId: string;
+  isServerKey: boolean;
+  allowedOrigins: string[];
+  origin?: string;
+}
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
@@ -21,6 +30,8 @@ declare global {
       auth?: RequestAuth;
       /** Hashed client IP for audit, when storing is enabled. */
       ipHash?: string | null;
+      /** Present on public /v1/widget routes once the key is resolved. */
+      widget?: WidgetContext;
     }
   }
 }

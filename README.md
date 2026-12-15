@@ -65,7 +65,12 @@ See the build plan. Status:
       candidate search (published/ready only), RRF-ready fusion with relative
       floor + neighbour merge + per-doc cap, `search_knowledge` /
       `get_document_section` built-ins, search tester.
-- [ ] M5 Orchestration loop & public chat API
+- [x] **M5** Orchestration loop & public chat API — bounded turn loop
+      (per-session Redis lock, context builder, budgets, reasoning replay,
+      tool loop), guardrails (output filter, server-side consent detection),
+      lead capture (`create_lead`), public `/v1/widget` API (config, sessions
+      with hashed visitor tokens, messages, forget-me), origin/CORS allowlist,
+      honeypot + rate limits.
 - [ ] M6 Widget + platform wrappers
 - [ ] M7 Admin observability & SPA
 - [ ] M8 Token saving & hardening
