@@ -87,3 +87,13 @@ See the build plan. Status:
       6-turn one), and a k6 load-test script (`packages/backend/loadtest/`)
       encoding the §17.1 targets. SSE streaming, query-rewrite and rerank
       remain documented P2 (off by default).
+
+### Definition of done (§18.1)
+
+The whole happy path — a team member uploads a price list + policy, a visitor
+asks for the Business plan price and gets it with a source, then asks for a
+callback and the lead appears in admin with the full round-by-round trace — is
+verified end to end over HTTP against the real stack by
+[`packages/backend/test/smoke.test.ts`](packages/backend/test/smoke.test.ts).
+Run it with `pnpm --filter @orch/backend smoke`, or drive it by hand in the
+browser following [`docs/SMOKE.md`](docs/SMOKE.md).
