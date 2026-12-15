@@ -75,5 +75,8 @@ See the build plan. Status:
       (safe Markdown→DOM renderer, no innerHTML, ~6 KB gz), `OrcChat` global
       API, React/Vue/Angular wrappers, WordPress companion plugin, demo page.
       (Browser e2e: axe/keyboard via Playwright, deferred to CI/manual.)
-- [ ] M7 Admin observability & SPA
+- [x] **M7** Admin observability & SPA — observability API (conversation
+      list + full timeline with redacted traces, leads, summary/unanswered
+      reports), widget-key management, data-retention job + outbound event
+      webhooks, and a React + Vite + TanStack Query admin SPA (9 screens).
 - [ ] M8 Token saving & hardening

@@ -14,6 +14,7 @@ import { buildInstructions, buildToolsList, type ToolDef } from './instructions.
 import { filterOutput } from './outputFilter.js';
 import { updateConsent, type ConsentState } from './consent.js';
 import { withSessionLock } from '../../lib/locks.js';
+import { emitEventDetached } from '../../lib/events.js';
 import { logger } from '../../lib/logging.js';
 
 export interface TurnDeps {
@@ -326,6 +327,10 @@ async function runLocked(
   async function stop(code: FailureCode): Promise<TurnResult> {
     await storeItem({ itemType: 'message', role: 'assistant', content: settings.fallback_message });
     await finalize('flagged');
+    emitEventDetached(db, input.workspaceId, 'session.flagged', {
+      sessionId: session!.id,
+      code,
+    });
     return result(false, code, settings.fallback_message);
   }
 

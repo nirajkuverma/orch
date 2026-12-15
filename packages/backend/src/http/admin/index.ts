@@ -6,6 +6,8 @@ import { secretsRoutes } from './routes/secrets.js';
 import { providerRoutes } from './routes/provider.js';
 import { toolsRoutes } from './routes/tools.js';
 import { documentRoutes } from './routes/documents.js';
+import { observabilityRoutes } from './routes/observability.js';
+import { installRoutes } from './routes/install.js';
 
 /** Mounts all /v1/admin routes. */
 export function adminRouter(): Router {
@@ -17,5 +19,7 @@ export function adminRouter(): Router {
   r.use(providerRoutes());
   r.use(toolsRoutes());
   r.use(documentRoutes());
+  r.use(observabilityRoutes());
+  r.use(installRoutes());
   return r;
 }
