@@ -71,6 +71,9 @@ See the build plan. Status:
       lead capture (`create_lead`), public `/v1/widget` API (config, sessions
       with hashed visitor tokens, messages, forget-me), origin/CORS allowlist,
       honeypot + rate limits.
-- [ ] M6 Widget + platform wrappers
+- [x] **M6** Widget + platform wrappers — embeddable Shadow-DOM widget
+      (safe Markdown→DOM renderer, no innerHTML, ~6 KB gz), `OrcChat` global
+      API, React/Vue/Angular wrappers, WordPress companion plugin, demo page.
+      (Browser e2e: axe/keyboard via Playwright, deferred to CI/manual.)
 - [ ] M7 Admin observability & SPA
 - [ ] M8 Token saving & hardening

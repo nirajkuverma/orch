@@ -1,0 +1,12 @@
+{
+  "name": "@orc/chat-angular",
+  "version": "0.1.0",
+  "description": "Angular wrapper for the Orc embeddable chat widget",
+  "type": "module",
+  "main": "src/orc-chat.component.ts",
+  "types": "src/orc-chat.component.ts",
+  "peerDependencies": {
+    "@angular/core": ">=16"
+  },
+  "files": ["src"]
+}

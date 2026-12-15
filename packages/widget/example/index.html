@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Orc Chat — widget smoke test</title>
+    <!-- Deliberately aggressive host CSS to prove Shadow DOM isolation (spec §13.4). -->
+    <style>
+      * { color: red !important; font-family: "Comic Sans MS", cursive !important; }
+      body { margin: 2rem; background: #fafafa; }
+    </style>
+  </head>
+  <body>
+    <h1>Host page</h1>
+    <p>
+      This page loads the widget bundle from <code>../dist/orc-chat.js</code>. The host CSS
+      above tries to force everything red in Comic Sans; the widget should be unaffected because
+      its UI lives inside a Shadow DOM.
+    </p>
+    <p>
+      Set <code>data-orc-key</code> and <code>data-orc-base</code> below to a running backend, then
+      open this file (served over http) to smoke-test manually.
+    </p>
+    <button id="open">Open chat via API</button>
+    <button id="send">Send "hello" via API</button>
+
+    <!-- Auto-mounts from these data attributes (spec §13.1). -->
+    <script
+      src="../dist/orc-chat.js"
+      data-orc-key="REPLACE_WITH_WIDGET_KEY"
+      data-orc-base="http://localhost:4000"
+    ></script>
+    <script>
+      document.getElementById('open').addEventListener('click', () => window.OrcChat.open());
+      document.getElementById('send').addEventListener('click', () => window.OrcChat.send('hello'));
+    </script>
+  </body>
+</html>

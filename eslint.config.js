@@ -9,6 +9,12 @@ export default tseslint.config(
       '**/drizzle/**',
       '**/*.config.ts',
       '**/*.config.js',
+      // Framework wrappers & the WordPress plugin ship as separate packages
+      // with their own toolchains (React/Vue/Angular/PHP); not linted here.
+      'packages/sdk-react/**',
+      'packages/sdk-vue/**',
+      'packages/sdk-angular/**',
+      'packages/wp-plugin/**',
     ],
   },
   ...tseslint.configs.recommended,

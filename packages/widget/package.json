@@ -1,0 +1,19 @@
+{
+  "name": "@orch/widget",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/orc-chat.js",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "happy-dom": "^15.11.7",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.9"
+  }
+}
