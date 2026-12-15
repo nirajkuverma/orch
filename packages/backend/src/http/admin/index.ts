@@ -3,6 +3,7 @@ import { authRoutes } from './routes/auth.js';
 import { workspaceRoutes } from './routes/workspaces.js';
 import { settingsRoutes } from './routes/settings.js';
 import { secretsRoutes } from './routes/secrets.js';
+import { providerRoutes } from './routes/provider.js';
 
 /** Mounts all /v1/admin routes. */
 export function adminRouter(): Router {
@@ -11,5 +12,6 @@ export function adminRouter(): Router {
   r.use(workspaceRoutes());
   r.use(settingsRoutes());
   r.use(secretsRoutes());
+  r.use(providerRoutes());
   return r;
 }
