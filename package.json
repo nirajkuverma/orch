@@ -1,0 +1,31 @@
+{
+  "name": "orch",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AI Chat Orchestrator — platform-agnostic chat backend, admin panel and embeddable widget",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "pnpm -r test",
+    "dev:api": "pnpm --filter @orch/backend dev:api",
+    "dev:worker": "pnpm --filter @orch/backend dev:worker",
+    "dev:admin": "pnpm --filter @orch/admin dev",
+    "dev:widget": "pnpm --filter @orch/widget dev",
+    "migrate": "pnpm --filter @orch/backend migrate",
+    "db:generate": "pnpm --filter @orch/backend db:generate"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "eslint": "^9.17.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.0"
+  }
+}
