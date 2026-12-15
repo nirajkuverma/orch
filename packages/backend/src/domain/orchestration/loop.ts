@@ -15,6 +15,7 @@ import { filterOutput } from './outputFilter.js';
 import { updateConsent, type ConsentState } from './consent.js';
 import { withSessionLock } from '../../lib/locks.js';
 import { emitEventDetached } from '../../lib/events.js';
+import { enqueueSummary } from '../../lib/queue.js';
 import { logger } from '../../lib/logging.js';
 
 export interface TurnDeps {
@@ -222,6 +223,15 @@ async function runLocked(
         tokensOut: response.usage_out,
       });
       await finalize('active');
+      // Token saving (§8.5): once the conversation is long enough, schedule an
+      // out-of-band summary so later turns send a short memory, not the history.
+      if (settings.summary_enabled && turnNo >= settings.summary_trigger_turns) {
+        void enqueueSummary({
+          sessionId: session.id,
+          workspaceId: input.workspaceId,
+          historyWindow: profile.historyWindow,
+        }).catch((e) => logger.warn({ err: (e as Error).message }, 'enqueue summary failed'));
+      }
       return result(true, undefined, filtered.display);
     }
 

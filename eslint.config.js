@@ -15,6 +15,8 @@ export default tseslint.config(
       'packages/sdk-vue/**',
       'packages/sdk-angular/**',
       'packages/wp-plugin/**',
+      // k6 load-test scripts run under the k6 runtime, not Node/TS.
+      'packages/backend/loadtest/**',
     ],
   },
   ...tseslint.configs.recommended,

@@ -41,3 +41,29 @@ export async function enqueueIngest(data: IngestJobData): Promise<void> {
 export function connectionFactory(): Redis {
   return connection();
 }
+
+let summaryQueue: Queue | null = null;
+
+export interface SummaryJobData {
+  sessionId: string;
+  workspaceId: string;
+  historyWindow: number;
+}
+
+export function getSummaryQueue(): Queue {
+  if (!summaryQueue) {
+    summaryQueue = new Queue(QUEUES.summary, { connection: connection() });
+  }
+  return summaryQueue;
+}
+
+export async function enqueueSummary(data: SummaryJobData): Promise<void> {
+  await getSummaryQueue().add('summary', data, {
+    attempts: 2,
+    backoff: { type: 'fixed', delay: 5_000 },
+    removeOnComplete: 1000,
+    removeOnFail: 1000,
+    // Coalesce rapid turns: one pending summary per session.
+    jobId: `summary:${data.sessionId}`,
+  });
+}

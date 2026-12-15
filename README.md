@@ -79,4 +79,11 @@ See the build plan. Status:
       list + full timeline with redacted traces, leads, summary/unanswered
       reports), widget-key management, data-retention job + outbound event
       webhooks, and a React + Vite + TanStack Query admin SPA (9 screens).
-- [ ] M8 Token saving & hardening
+- [x] **M8** Token saving & hardening — rolling conversation summaries
+      (Utility AI, ≤120 words, out-of-window turns only, queued/coalesced per
+      session, never inlined and never deletes), stateless-window context
+      builder that collapses old tool outputs and replays reasoning for the
+      current turn only (keeps a 30-turn chat at the same context size as a
+      6-turn one), and a k6 load-test script (`packages/backend/loadtest/`)
+      encoding the §17.1 targets. SSE streaming, query-rewrite and rerank
+      remain documented P2 (off by default).
