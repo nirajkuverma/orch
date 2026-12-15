@@ -1,0 +1,64 @@
+# AI Chat Orchestrator
+
+A platform-agnostic AI chat orchestrator: a backend service (public chat API,
+admin API, ingestion worker), an admin SPA, and an embeddable chat widget.
+Built from the spec in `AI Chat Orchestrator Platform-Agnostic Build Spec.pdf`.
+
+**Stack:** Node + Express (TypeScript) · PostgreSQL (`tsvector` full-text,
+keyword-only retrieval) · Redis + BullMQ · S3-compatible storage (MinIO) ·
+React + Vite admin · vanilla-TS Shadow-DOM widget.
+
+## Monorepo layout
+
+| Package | Purpose |
+| --- | --- |
+| `packages/shared` | Shared types, template renderer, safe JSON-path, constants |
+| `packages/backend` | Express API + worker + parser (Drizzle, BullMQ) |
+| `packages/admin` | React + Vite admin SPA (added in M7) |
+| `packages/widget` | Embeddable chat widget (added in M6) |
+
+## Local development
+
+```bash
+corepack enable                 # provides pnpm
+pnpm install
+cp .env.example .env            # fill MASTER_ENCRYPTION_KEY and AUTH_SECRET
+docker compose up -d postgres redis   # (minio added for M3)
+pnpm --filter @orch/shared build
+pnpm migrate                    # run DB migrations + RLS
+pnpm seed                       # create a demo owner + workspace
+pnpm dev:api                    # http://localhost:4000
+```
+
+Dev service ports are remapped to avoid clashes: Postgres `5433`, Redis `6381`.
+
+### Generate a key pair for `.env`
+
+```bash
+openssl rand -base64 32   # MASTER_ENCRYPTION_KEY
+openssl rand -base64 48   # AUTH_SECRET
+```
+
+## Testing
+
+```bash
+pnpm test            # all packages
+```
+
+Backend integration tests use **Testcontainers** (ephemeral Postgres + Redis),
+so they need a running Docker daemon but do not touch your dev containers.
+
+## Build milestones
+
+See the build plan. Status:
+
+- [x] **M0** Foundations — repo, DB schema/migrations, auth + roles, settings,
+      secrets (envelope encryption), audit log.
+- [ ] M1 Provider adapter
+- [ ] M2 Tools
+- [ ] M3 Knowledge ingestion
+- [ ] M4 Retrieval (keyword-only)
+- [ ] M5 Orchestration loop & public chat API
+- [ ] M6 Widget + platform wrappers
+- [ ] M7 Admin observability & SPA
+- [ ] M8 Token saving & hardening

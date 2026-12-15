@@ -1,0 +1,49 @@
+{
+  "name": "@orch/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:api": "tsx watch src/entrypoints/api.ts",
+    "dev:worker": "tsx watch src/entrypoints/worker.ts",
+    "dev:parser": "tsx watch src/entrypoints/parser.ts",
+    "migrate": "tsx src/entrypoints/migrate.ts",
+    "db:generate": "drizzle-kit generate",
+    "seed": "tsx src/entrypoints/seed.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.705.0",
+    "@aws-sdk/s3-request-presigner": "^3.705.0",
+    "@orch/shared": "workspace:*",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "argon2": "^0.41.1",
+    "bullmq": "^5.34.5",
+    "cookie": "^1.0.2",
+    "drizzle-orm": "^0.38.2",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "ipaddr.js": "^2.2.0",
+    "otplib": "^12.0.1",
+    "pino": "^9.5.0",
+    "pino-http": "^10.3.0",
+    "postgres": "^3.4.5",
+    "uuidv7": "^1.0.2",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "^12.2.3",
+    "@testcontainers/redis": "^12.2.3",
+    "@types/express": "^5.0.0",
+    "@types/supertest": "^6.0.2",
+    "drizzle-kit": "^0.30.1",
+    "supertest": "^7.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.9"
+  }
+}
