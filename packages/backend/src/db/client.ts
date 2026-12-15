@@ -5,6 +5,12 @@ import * as schema from './schema.js';
 
 export type Database = ReturnType<typeof drizzle<typeof schema>>;
 
+/** A transaction handle, as passed to the `db.transaction(tx => ...)` callback. */
+export type DbTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+/** Either the pool or a transaction — anything you can run queries against. */
+export type DbExecutor = Database | DbTransaction;
+
 let sqlClient: ReturnType<typeof postgres> | null = null;
 let dbInstance: Database | null = null;
 

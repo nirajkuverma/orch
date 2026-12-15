@@ -1,11 +1,13 @@
+import { startIngestWorker } from '../worker/ingest.js';
 import { logger } from '../lib/logging.js';
 
 /**
- * Background worker process. Ingestion, summary, retention and webhook workers
- * are registered here in later milestones (M3/M7/M8).
+ * Background worker process. Registers BullMQ workers. Summary, retention and
+ * webhook workers are added in M7/M8.
  */
 async function main(): Promise<void> {
-  logger.info('worker started (no queues registered yet)');
+  startIngestWorker();
+  logger.info('worker started: ingest');
 }
 
 main().catch((err) => {

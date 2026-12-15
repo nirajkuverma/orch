@@ -5,6 +5,7 @@ import { settingsRoutes } from './routes/settings.js';
 import { secretsRoutes } from './routes/secrets.js';
 import { providerRoutes } from './routes/provider.js';
 import { toolsRoutes } from './routes/tools.js';
+import { documentRoutes } from './routes/documents.js';
 
 /** Mounts all /v1/admin routes. */
 export function adminRouter(): Router {
@@ -15,5 +16,6 @@ export function adminRouter(): Router {
   r.use(secretsRoutes());
   r.use(providerRoutes());
   r.use(toolsRoutes());
+  r.use(documentRoutes());
   return r;
 }

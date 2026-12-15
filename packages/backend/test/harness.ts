@@ -1,5 +1,6 @@
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { RedisContainer, type StartedRedisContainer } from '@testcontainers/redis';
+import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import type { Express } from 'express';
 import { resetEnvCache, loadEnv } from '../src/config/env.js';
 import { runMigrations } from '../src/db/migrate-lib.js';
@@ -53,6 +54,33 @@ export async function getHarness(): Promise<Harness> {
   return harness;
 }
 
+let s3C: StartedTestContainer | null = null;
+
+/**
+ * Start an adobe/s3mock container (S3-compatible) once and point the storage
+ * env at it. Call from M3+ tests that need object storage.
+ */
+export async function getStorage(): Promise<{ bucket: string }> {
+  if (s3C) return { bucket: 'orch-uploads' };
+  s3C = await new GenericContainer('adobe/s3mock:latest')
+    .withExposedPorts(9090)
+    .withEnvironment({ initialBuckets: 'orch-uploads' })
+    .withWaitStrategy(Wait.forLogMessage(/Started S3MockApplication|Jetty started/i))
+    .start();
+  const endpoint = `http://${s3C.getHost()}:${s3C.getMappedPort(9090)}`;
+  process.env.S3_ENDPOINT = endpoint;
+  process.env.S3_BUCKET = 'orch-uploads';
+  process.env.S3_FORCE_PATH_STYLE = 'true';
+  process.env.S3_ACCESS_KEY_ID = 'test';
+  process.env.S3_SECRET_ACCESS_KEY = 'test';
+  resetEnvCache();
+  loadEnv();
+  const { resetStorageClient, ensureBucket } = await import('../src/lib/storage.js');
+  resetStorageClient();
+  await ensureBucket();
+  return { bucket: 'orch-uploads' };
+}
+
 export async function stopHarness(): Promise<void> {
   const { closeDb } = await import('../src/db/client.js');
   const { closeRedis } = await import('../src/lib/redis.js');
@@ -60,7 +88,9 @@ export async function stopHarness(): Promise<void> {
   await closeRedis().catch(() => {});
   await pgC?.stop().catch(() => {});
   await redisC?.stop().catch(() => {});
+  await s3C?.stop().catch(() => {});
   harness = null;
   pgC = null;
   redisC = null;
+  s3C = null;
 }

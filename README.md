@@ -54,9 +54,13 @@ See the build plan. Status:
 
 - [x] **M0** Foundations — repo, DB schema/migrations, auth + roles, settings,
       secrets (envelope encryption), audit log.
-- [ ] M1 Provider adapter
-- [ ] M2 Tools
-- [ ] M3 Knowledge ingestion
+- [x] **M1** Provider adapter — generic HTTP provider, template renderer,
+      safe JSON-path response map, SSRF guard, 3 presets.
+- [x] **M2** Tools — registry + revisions, strict Ajv validator, runner,
+      gating, signed webhook tools, auto-disable.
+- [x] **M3** Knowledge ingestion — uploads (magic-byte + SHA-256 dedup),
+      S3 storage, parsers (PDF/DOCX/XLSX/MD/TXT), clean/chunk/index pipeline,
+      atomic chunk swap on replace, BullMQ ingest worker.
 - [ ] M4 Retrieval (keyword-only)
 - [ ] M5 Orchestration loop & public chat API
 - [ ] M6 Widget + platform wrappers

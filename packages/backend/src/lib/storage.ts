@@ -3,6 +3,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  CreateBucketCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadEnv } from '../config/env.js';
@@ -20,6 +21,11 @@ function s3(): S3Client {
         accessKeyId: env.S3_ACCESS_KEY_ID,
         secretAccessKey: env.S3_SECRET_ACCESS_KEY,
       },
+      // Only emit/validate checksums when the operation requires it. The default
+      // (WHEN_SUPPORTED) adds CRC headers many S3-compatible servers (s3mock,
+      // some MinIO/R2 configs) do not echo, which breaks response validation.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     });
   }
   return client;
@@ -27,6 +33,22 @@ function s3(): S3Client {
 
 function bucket(): string {
   return loadEnv().S3_BUCKET;
+}
+
+/** For tests: drop the cached client so it rebuilds from updated env. */
+export function resetStorageClient(): void {
+  client = null;
+}
+
+/** Create the configured bucket if it does not exist (idempotent). */
+export async function ensureBucket(): Promise<void> {
+  try {
+    await s3().send(new CreateBucketCommand({ Bucket: bucket() }));
+  } catch (e) {
+    const name = (e as { name?: string }).name ?? '';
+    if (name === 'BucketAlreadyOwnedByYou' || name === 'BucketAlreadyExists') return;
+    // s3mock may return 200 or a benign error; ignore if it already exists.
+  }
 }
 
 /** Storage key layout: workspaces/{id}/documents/{doc}/v{n}/{filename} */
