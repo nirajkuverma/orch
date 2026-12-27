@@ -35,7 +35,7 @@ export function authRoutes(): Router {
       const parsed = LoginBody.safeParse(req.body);
       if (!parsed.success) throw badRequest('invalid_request', 'Invalid login body');
       const user = await req.services.auth.login(parsed.data.email, parsed.data.password);
-      const { sid, csrfToken } = await createSession(user.id);
+      const { sid, csrfToken } = await createSession(req.services.db, user.id);
       setSessionCookie(res, sid);
       res.json({ ok: true, user, csrfToken });
     }),
@@ -45,7 +45,7 @@ export function authRoutes(): Router {
     '/auth/logout',
     requireAuth,
     asyncHandler(async (req, res) => {
-      await destroySession(req.auth!.sid);
+      await destroySession(req.services.db, req.auth!.sid);
       res.setHeader(
         'Set-Cookie',
         cookie.serialize(env.SESSION_COOKIE_NAME, '', {

@@ -1,27 +1,17 @@
-import { Queue } from 'bullmq';
-import { Redis } from 'ioredis';
-import { loadEnv } from '../config/env.js';
+import { uuidv7 } from 'uuidv7';
+import type { Database } from '../db/client.js';
+import { jobs } from '../db/schema.js';
 
-/** BullMQ needs a connection with maxRetriesPerRequest: null. */
-function connection(): Redis {
-  return new Redis(loadEnv().REDIS_URL, { maxRetriesPerRequest: null });
-}
-
+/**
+ * Background jobs on single-process hosting. There is no Redis/BullMQ: jobs are
+ * rows in the `jobs` table, enqueued here and drained by `drainJobs` (lib/jobs),
+ * which a cPanel cron pings via the internal drain endpoint.
+ */
 export const QUEUES = {
   ingest: 'ingest',
   summary: 'summary',
   retention: 'retention',
-  webhooks: 'webhooks',
 } as const;
-
-let ingestQueue: Queue | null = null;
-
-export function getIngestQueue(): Queue {
-  if (!ingestQueue) {
-    ingestQueue = new Queue(QUEUES.ingest, { connection: connection() });
-  }
-  return ingestQueue;
-}
 
 export interface IngestJobData {
   documentId: string;
@@ -29,41 +19,34 @@ export interface IngestJobData {
   kind: 'ingest' | 'reembed' | 'delete';
 }
 
-export async function enqueueIngest(data: IngestJobData): Promise<void> {
-  await getIngestQueue().add(data.kind, data, {
-    attempts: 4,
-    backoff: { type: 'exponential', delay: 30_000 },
-    removeOnComplete: 1000,
-    removeOnFail: 5000,
-  });
-}
-
-export function connectionFactory(): Redis {
-  return connection();
-}
-
-let summaryQueue: Queue | null = null;
-
 export interface SummaryJobData {
   sessionId: string;
   workspaceId: string;
   historyWindow: number;
 }
 
-export function getSummaryQueue(): Queue {
-  if (!summaryQueue) {
-    summaryQueue = new Queue(QUEUES.summary, { connection: connection() });
-  }
-  return summaryQueue;
+export async function enqueueIngest(db: Database, data: IngestJobData): Promise<void> {
+  await db.insert(jobs).values({
+    id: uuidv7(),
+    queue: QUEUES.ingest,
+    payloadJson: data,
+    maxAttempts: 4,
+  });
 }
 
-export async function enqueueSummary(data: SummaryJobData): Promise<void> {
-  await getSummaryQueue().add('summary', data, {
-    attempts: 2,
-    backoff: { type: 'fixed', delay: 5_000 },
-    removeOnComplete: 1000,
-    removeOnFail: 1000,
-    // Coalesce rapid turns: one pending summary per session.
-    jobId: `summary:${data.sessionId}`,
-  });
+export async function enqueueSummary(db: Database, data: SummaryJobData): Promise<void> {
+  // Coalesce rapid turns: one pending summary per session, via the unique
+  // dedupe key. A newer turn resets an existing pending/active row to pending.
+  await db
+    .insert(jobs)
+    .values({
+      id: uuidv7(),
+      queue: QUEUES.summary,
+      payloadJson: data,
+      maxAttempts: 2,
+      dedupeKey: `summary:${data.sessionId}`,
+    })
+    .onDuplicateKeyUpdate({
+      set: { payloadJson: data, status: 'pending', attempts: 0, runAfter: new Date() },
+    });
 }

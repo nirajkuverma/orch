@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, type Me } from '../api.js';
-import type { ReactNode } from 'react';
+import { api, ApiError, type Me } from '../api.js';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 const NAV = [
   ['/', 'Dashboard'],
@@ -28,11 +28,39 @@ export function Layout({
   const nav = useNavigate();
   const qc = useQueryClient();
 
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
   async function logout() {
     await api.logout();
     await qc.invalidateQueries();
     nav('/');
     location.reload();
+  }
+
+  async function createClient(e: FormEvent) {
+    e.preventDefault();
+    const name = newName.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await api.createWorkspace(name);
+      // Refresh the membership list so the new client appears in the switcher,
+      // then switch to it.
+      await qc.refetchQueries({ queryKey: ['me'] });
+      onWorkspace(res.workspace.id);
+      void qc.invalidateQueries();
+      setNewName('');
+      setAdding(false);
+      nav('/');
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : 'Could not create client');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -53,6 +81,45 @@ export function Layout({
             </option>
           ))}
         </select>
+
+        {adding ? (
+          <form onSubmit={(e) => void createClient(e)} style={{ margin: '6px 0 2px' }}>
+            <input
+              autoFocus
+              placeholder="New client name"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              style={{ width: '100%', boxSizing: 'border-box', marginBottom: 6 }}
+            />
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button type="submit" disabled={busy}>
+                {busy ? 'Creating…' : 'Create'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAdding(false);
+                  setErr(null);
+                  setNewName('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+            {err && (
+              <div style={{ color: '#b91c1c', fontSize: 12, marginTop: 6 }}>{err}</div>
+            )}
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            style={{ margin: '6px 0 2px', width: '100%' }}
+          >
+            + New client
+          </button>
+        )}
+
         <nav>
           {NAV.map(([to, label]) => (
             <NavLink key={to} to={to} end={to === '/'}>

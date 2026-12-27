@@ -23,8 +23,9 @@ export function prepareQuery(raw: string): PreparedQuery {
   const text = (raw ?? '').trim().slice(0, 300);
   const cleaned = text
     .toLowerCase()
-    // Strip tsquery/websearch operators and punctuation that could inject syntax.
-    .replace(/[&|!():*"'<>]/g, ' ')
+    // Strip MySQL boolean-mode operators and punctuation that could inject
+    // syntax (+ - > < ( ) ~ * " @ & | ! : ').
+    .replace(/[&|!():*"'<>+\-~@]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   const terms = cleaned
@@ -78,10 +79,12 @@ interface Row {
 }
 
 /**
- * Keyword retrieval (spec §6). Candidate search is Postgres full-text only
- * (`websearch_to_tsquery` with the document's language dictionary), filtered to
- * published, ready documents in this workspace; results are fused, floored,
- * neighbour-merged, capped per document and cut to the limit.
+ * Keyword retrieval (spec §6). Candidate search is MySQL full-text only
+ * (`MATCH … AGAINST` in boolean mode against the FULLTEXT index on
+ * `chunks.text`), filtered to published, ready documents in this workspace;
+ * results are fused, floored, neighbour-merged, capped per document and cut to
+ * the limit. Note: InnoDB's default minimum token size is 3, so one- and
+ * two-character terms are not indexed.
  */
 export async function retrieve(
   db: Database,
@@ -97,20 +100,21 @@ export async function retrieve(
     return { decision: 'none', hits: [], error: prepared.error, hint: 'The query was too short.' };
   }
 
-  // OR the content words (stopwords/operators already stripped): recall comes
-  // from any-term match, precision from ts_rank_cd ordering + the relative floor.
-  const q = prepared.terms.join(' or ');
+  // Space-separated terms in boolean mode are OR by default (stopwords and
+  // operators already stripped): recall from any-term match, precision from the
+  // MATCH relevance score ordering + the relative floor.
+  const q = prepared.terms.join(' ');
   const collectionFilter = params.collectionId
     ? sql`and d.collection_id = ${params.collectionId}`
     : sql``;
 
-  // ts_rank_cd against each document's own dictionary. Top 30 candidates.
-  const rows = (await db.execute(sql`
+  // MySQL FULLTEXT relevance against chunks.text. Top 30 candidates.
+  const [rows] = (await db.execute(sql`
     select
       c.id            as chunk_id,
       c.document_id   as document_id,
       c.chunk_index   as chunk_index,
-      ts_rank_cd(c.tsv, websearch_to_tsquery(coalesce(d.language, 'english')::regconfig, ${q})) as raw_score,
+      match(c.text) against(${q} in boolean mode) as raw_score,
       c.text          as text,
       c.heading_path  as heading_path,
       c.page_from     as page_from,
@@ -125,10 +129,10 @@ export async function retrieve(
       and d.status = 'ready'
       and d.is_published = true
       ${collectionFilter}
-      and c.tsv @@ websearch_to_tsquery(coalesce(d.language, 'english')::regconfig, ${q})
+      and match(c.text) against(${q} in boolean mode)
     order by raw_score desc
     limit 30
-  `)) as unknown as Row[];
+  `)) as unknown as [Row[], unknown];
 
   if (rows.length === 0) {
     return { decision: 'none', hits: [], hint: 'No matching passages were found in the knowledge base.' };
@@ -216,38 +220,44 @@ export async function getDocumentSection(
   if (!params.seenChunks.includes(params.chunkId)) {
     throw new Error('chunk_not_seen');
   }
-  const anchorRows = await db.execute(sql`
+  const [anchorRows] = (await db.execute(sql`
     select c.document_id, c.chunk_index, d.title, d.is_published, d.status
     from chunks c join documents d on d.id = c.document_id
     where c.id = ${params.chunkId} and c.workspace_id = ${params.workspaceId}
     limit 1
-  `);
-  const anchor = (anchorRows as unknown as {
-    document_id: string;
-    chunk_index: number;
-    title: string;
-    is_published: boolean;
-    status: string;
-  }[])[0];
+  `)) as unknown as [
+    {
+      document_id: string;
+      chunk_index: number;
+      title: string;
+      is_published: number | boolean;
+      status: string;
+    }[],
+    unknown,
+  ];
+  const anchor = anchorRows[0];
   if (!anchor || !anchor.is_published || anchor.status !== 'ready') {
     throw new Error('chunk_not_found');
   }
 
   const lo = anchor.chunk_index - SECTION_NEIGHBOURS;
   const hi = anchor.chunk_index + SECTION_NEIGHBOURS;
-  const neighbourRows = (await db.execute(sql`
+  const [neighbourRows] = (await db.execute(sql`
     select c.id, c.chunk_index, c.text, c.heading_path, c.page_from
     from chunks c
     where c.document_id = ${anchor.document_id}
       and c.chunk_index between ${lo} and ${hi}
     order by c.chunk_index asc
-  `)) as unknown as {
-    id: string;
-    chunk_index: number;
-    text: string;
-    heading_path: string | null;
-    page_from: number | null;
-  }[];
+  `)) as unknown as [
+    {
+      id: string;
+      chunk_index: number;
+      text: string;
+      heading_path: string | null;
+      page_from: number | null;
+    }[],
+    unknown,
+  ];
 
   let text = neighbourRows.map((r) => r.text).join('\n\n');
   let truncated = false;

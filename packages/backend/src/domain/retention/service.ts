@@ -24,10 +24,13 @@ export async function runRetentionForWorkspace(
   const sessionCutoff = new Date(now.getTime() - settings.session_retention_days * 86400_000);
   const traceCutoff = new Date(now.getTime() - settings.trace_retention_days * 86400_000);
 
-  const deletedSessions = await db
-    .delete(sessions)
-    .where(and(eq(sessions.workspaceId, workspaceId), lt(sessions.createdAt, sessionCutoff)))
-    .returning({ id: sessions.id });
+  // MySQL DELETE cannot RETURN rows: count the matches first, then delete.
+  const sessionCond = and(
+    eq(sessions.workspaceId, workspaceId),
+    lt(sessions.createdAt, sessionCutoff),
+  );
+  const toDelete = await db.select({ id: sessions.id }).from(sessions).where(sessionCond);
+  if (toDelete.length > 0) await db.delete(sessions).where(sessionCond);
 
   // Prune old traces from surviving sessions.
   const survivors = await db
@@ -37,14 +40,13 @@ export async function runRetentionForWorkspace(
   let tracesDeleted = 0;
   if (survivors.length > 0) {
     const ids = survivors.map((s) => s.id);
-    const deletedTraces = await db
-      .delete(traces)
-      .where(and(inArray(traces.sessionId, ids), lt(traces.createdAt, traceCutoff)))
-      .returning({ id: traces.id });
-    tracesDeleted = deletedTraces.length;
+    const traceCond = and(inArray(traces.sessionId, ids), lt(traces.createdAt, traceCutoff));
+    const toDeleteTraces = await db.select({ id: traces.id }).from(traces).where(traceCond);
+    if (toDeleteTraces.length > 0) await db.delete(traces).where(traceCond);
+    tracesDeleted = toDeleteTraces.length;
   }
 
-  return { sessionsDeleted: deletedSessions.length, tracesDeleted };
+  return { sessionsDeleted: toDelete.length, tracesDeleted };
 }
 
 /** Run retention across every workspace (the daily job, spec §15.5). */

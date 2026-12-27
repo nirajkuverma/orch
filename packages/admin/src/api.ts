@@ -88,6 +88,55 @@ export const api = {
     await request('POST', '/auth/logout');
   },
 
+  /** Provider presets (bodyTemplate + responseMap per API style). */
+  async getPresets(): Promise<Record<string, { style: string; bodyTemplate: string; responseMap: unknown }>> {
+    const r = await request<{ presets: Record<string, { style: string; bodyTemplate: string; responseMap: unknown }> }>(
+      'GET',
+      '/provider/presets',
+    );
+    return r.presets;
+  },
+
+  /** Store (or overwrite) a workspace secret. Write-only; never read back. */
+  async putSecret(name: string, value: string): Promise<void> {
+    await request('PUT', `/secrets/${name}`, { value });
+  },
+
+  /** Create a provider profile from a preset, wiring the API key as a secret
+   *  header. Stores the key under `api_key` first, then references it. */
+  async createProvider(input: {
+    name: string;
+    url: string;
+    style: string;
+    model: string;
+    apiKey: string;
+    instructions?: string;
+    preset: { bodyTemplate: string; responseMap: unknown };
+  }): Promise<{ profile: { id: string } }> {
+    await this.putSecret('api_key', input.apiKey);
+    const bodyTemplate = input.preset.bodyTemplate.replace(/MODEL_NAME/g, input.model);
+    return request<{ profile: { id: string } }>('POST', '/profiles', {
+      name: input.name,
+      url: input.url,
+      style: input.style,
+      bodyTemplate,
+      responseMap: input.preset.responseMap,
+      headers: [
+        { key: 'authorization', value: 'Bearer {{secret.api_key}}', enabled: true, is_secret: true },
+      ],
+      instructions: input.instructions,
+    });
+  },
+
+  /** Create a new client workspace. The slug is derived from the name (with a
+   *  short random suffix so same-named clients never collide). */
+  async createWorkspace(name: string): Promise<{ workspace: { id: string } }> {
+    const base =
+      name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'client';
+    const slug = `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    return request<{ workspace: { id: string } }>('POST', '/workspaces', { name, slug });
+  },
+
   /** Upload a document via multipart (not JSON). */
   async uploadDocument(file: File, title?: string): Promise<{ documentId: string; duplicate: boolean }> {
     const form = new FormData();

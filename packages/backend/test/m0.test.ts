@@ -2,17 +2,19 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import request from 'supertest';
 import { getHarness, type Harness } from './harness.js';
 import { users } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import { hashPassword } from '../src/domain/auth/passwords.js';
 
 let h: Harness;
 
 /** Create a user and return its id. */
 async function makeUser(email: string): Promise<string> {
-  const [u] = await h.db
-    .insert(users)
-    .values({ email, name: email, passwordHash: await hashPassword('password12345') })
-    .returning({ id: users.id });
-  return u!.id;
+  const u = await insertReturning(h.db, users, {
+    email,
+    name: email,
+    passwordHash: await hashPassword('password12345'),
+  });
+  return u.id;
 }
 
 interface LoginResult {

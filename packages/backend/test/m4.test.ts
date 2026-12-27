@@ -7,6 +7,7 @@ import { ingestDocument } from '../src/domain/knowledge/ingest.js';
 import { retrieve, type RetrievalSettings } from '../src/domain/knowledge/retrieve.js';
 import { getBuiltins } from '../src/domain/tools/builtins.js';
 import { sessions } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import type { ToolContext } from '../src/domain/tools/types.js';
 
 let h: Harness;
@@ -88,14 +89,11 @@ const GOLDEN: [string, string][] = [
 beforeAll(async () => {
   h = await getHarness();
   await getStorage();
-  const [u] = await h.db
-    .insert(users)
-    .values({
-      email: 'm4@example.com',
-      name: 'm4',
-      passwordHash: await hashPassword('password12345'),
-    })
-    .returning({ id: users.id });
+  const u = await insertReturning(h.db, users, {
+    email: 'm4@example.com',
+    name: 'm4',
+    passwordHash: await hashPassword('password12345'),
+  });
   const ws = await h.services.workspaces.create({
     name: 'Retrieval',
     slug: `retrieval-${Date.now()}`,
@@ -114,16 +112,13 @@ beforeAll(async () => {
     await ingestDocument(h.db, up.documentId);
   }
 
-  const [s] = await h.db
-    .insert(sessions)
-    .values({
-      workspaceId: wsId,
-      publicId: `m4-${Date.now()}`,
-      tokenHash: 'a'.repeat(64),
-      status: 'active',
-    })
-    .returning({ id: sessions.id });
-  sessionId = s!.id;
+  const s = await insertReturning(h.db, sessions, {
+    workspaceId: wsId,
+    publicId: `m4-${Date.now()}`,
+    tokenHash: 'a'.repeat(64),
+    status: 'active',
+  });
+  sessionId = s.id;
 });
 
 describe('M4 — keyword retrieval', () => {

@@ -40,7 +40,7 @@ export function buildServices(db: Database): Services {
     workspaces: new WorkspaceService(db),
     provider: new ProviderService(db),
     tools: new ToolsService(db),
-    knowledge: new KnowledgeService(db, enqueueIngest),
+    knowledge: new KnowledgeService(db, (data) => enqueueIngest(db, data)),
     sessions: new SessionsService(db),
     leads: new LeadsService(db),
   };

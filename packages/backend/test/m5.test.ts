@@ -4,6 +4,7 @@ import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { getHarness, getStorage, type Harness } from './harness.js';
 import { users, providerProfiles, widgetKeys, leads, sessions, messages } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import { hashPassword } from '../src/domain/auth/passwords.js';
 import { responsesPreset } from '../src/domain/provider/presets.js';
 import { runTurn, type TurnDeps } from '../src/domain/orchestration/loop.js';
@@ -67,11 +68,12 @@ beforeAll(async () => {
   await new Promise<void>((r) => providerServer.listen(0, '127.0.0.1', r));
   providerUrl = `http://127.0.0.1:${(providerServer.address() as { port: number }).port}/respond`;
 
-  const [u] = await h.db
-    .insert(users)
-    .values({ email: 'm5@example.com', name: 'm5', passwordHash: await hashPassword('password12345') })
-    .returning({ id: users.id });
-  userId = u!.id;
+  const u = await insertReturning(h.db, users, {
+    email: 'm5@example.com',
+    name: 'm5',
+    passwordHash: await hashPassword('password12345'),
+  });
+  userId = u.id;
   const ws = await h.services.workspaces.create({ name: 'Chat', slug: `chat-${Date.now()}`, ownerUserId: userId });
   wsId = ws.id;
   await h.services.settings.patch(wsId, { provider_host_allowlist: ['127.0.0.1'] });
@@ -152,7 +154,7 @@ describe('M5 — orchestration loop & public API', () => {
     await activeProfile(4);
     const sessionId = await newSession();
     // Hold the lock as if a first turn were in flight.
-    const token = await acquireSessionLock(sessionId, 10_000);
+    const token = await acquireSessionLock(h.db, sessionId, 10_000);
     expect(token).toBeTruthy();
     await expect(
       runTurn(deps(), { workspaceId: wsId, sessionId, text: 'concurrent' }),
@@ -191,14 +193,11 @@ describe('M5 — orchestration loop & public API', () => {
   });
 
   it('ACCEPTANCE: origin not in the allowlist → 403', async () => {
-    const [key] = await h.db
-      .insert(widgetKeys)
-      .values({
-        workspaceId: wsId,
-        publicKey: `pk_${Date.now()}`,
-        allowedOriginsJson: ['https://good.example'],
-      })
-      .returning();
+    const key = await insertReturning(h.db, widgetKeys, {
+      workspaceId: wsId,
+      publicKey: `pk_${Date.now()}`,
+      allowedOriginsJson: ['https://good.example'],
+    });
     const res = await request(h.app)
       .get('/v1/widget/config')
       .set('x-orc-key', key!.publicKey)
@@ -220,14 +219,11 @@ describe('M5 — orchestration loop & public API', () => {
     const bSession = await h.services.sessions.create(wsB.id, {});
 
     // Workspace A key tries to read B's session by its public id.
-    const [keyA] = await h.db
-      .insert(widgetKeys)
-      .values({
-        workspaceId: wsId,
-        publicKey: `pka_${Date.now()}`,
-        allowedOriginsJson: ['https://a.example'],
-      })
-      .returning();
+    const keyA = await insertReturning(h.db, widgetKeys, {
+      workspaceId: wsId,
+      publicKey: `pka_${Date.now()}`,
+      allowedOriginsJson: ['https://a.example'],
+    });
     const res = await request(h.app)
       .get(`/v1/widget/sessions/${bSession.publicId}/messages`)
       .set('x-orc-key', keyA!.publicKey)

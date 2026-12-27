@@ -1,12 +1,12 @@
 {
   "version": "7",
-  "dialect": "postgresql",
+  "dialect": "mysql",
   "entries": [
     {
       "idx": 0,
-      "version": "7",
-      "when": 1797301697494,
-      "tag": "0000_brief_triathlon",
+      "version": "5",
+      "when": 1797520065905,
+      "tag": "0000_zippy_doctor_doom",
       "breakpoints": true
     }
   ]

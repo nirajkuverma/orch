@@ -19,6 +19,28 @@ function readKey(req: Request): string | undefined {
  */
 export function resolveWidget(): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+
+    // A CORS preflight (OPTIONS) is unauthenticated by design: browsers never
+    // attach the x-orc-key header to it, so it must be answered BEFORE the key
+    // check — otherwise cross-origin POSTs (session create, send message) are
+    // blocked. Reflect the requesting Origin and return 204; the real request
+    // below still enforces the key and the per-key origin allowlist.
+    if (req.method === 'OPTIONS') {
+      if (typeof origin === 'string' && origin) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'content-type, x-orc-key, x-orc-visitor-token',
+        );
+        res.setHeader('Access-Control-Max-Age', '600');
+      }
+      res.status(204).end();
+      return;
+    }
+
     const publicKey = readKey(req);
     if (!publicKey) {
       res.status(401).json({ ok: false, error: 'widget_key_required' });
@@ -36,7 +58,6 @@ export function resolveWidget(): RequestHandler {
     }
 
     const allowedOrigins = (key.allowedOriginsJson as string[]) ?? [];
-    const origin = req.headers.origin;
 
     // Browser requests carry an Origin; it must be allowlisted and is echoed.
     if (typeof origin === 'string' && origin) {
@@ -52,11 +73,6 @@ export function resolveWidget(): RequestHandler {
         'content-type, x-orc-key, x-orc-visitor-token',
       );
       res.setHeader('Access-Control-Max-Age', '600');
-    }
-
-    if (req.method === 'OPTIONS') {
-      res.status(204).end();
-      return;
     }
 
     req.widget = {

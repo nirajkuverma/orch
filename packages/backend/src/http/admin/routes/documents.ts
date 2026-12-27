@@ -10,8 +10,9 @@ import {
   requireRole,
   currentWorkspaceId,
 } from '../middleware.js';
-import { signedDownloadUrl } from '../../../lib/storage.js';
+import { getObject } from '../../../lib/storage.js';
 import { enqueueIngest } from '../../../lib/queue.js';
+import { kickBackgroundDrain } from '../../../lib/background-drain.js';
 import { retrieve } from '../../../domain/knowledge/retrieve.js';
 
 const SearchBody = z.object({
@@ -63,6 +64,7 @@ export function documentRoutes(): Router {
         targetType: 'document',
         targetId: result.documentId,
       });
+      if (!result.duplicate) kickBackgroundDrain(req.services.db);
       res.status(result.duplicate ? 200 : 202).json({ ok: true, ...result });
     }),
   );
@@ -81,6 +83,7 @@ export function documentRoutes(): Router {
         parsed.data,
         req.auth!.user.id,
       );
+      kickBackgroundDrain(req.services.db);
       res.status(202).json({ ok: true, ...result });
     }),
   );
@@ -113,15 +116,10 @@ export function documentRoutes(): Router {
     requireWorkspace,
     requireRole('viewer'),
     asyncHandler(async (req, res) => {
-      const rows = await req.services.knowledge.chunksOf(
+      const chunks = await req.services.knowledge.chunksOf(
         currentWorkspaceId(req),
         String(req.params.id),
       );
-      // Do not ship the raw tsvector to the client.
-      const chunks = rows.map((row) => {
-        const { tsv: _tsv, ...rest } = row;
-        return rest;
-      });
       res.json({ ok: true, chunks });
     }),
   );
@@ -134,7 +132,12 @@ export function documentRoutes(): Router {
     asyncHandler(async (req, res) => {
       const doc = await req.services.knowledge.get(currentWorkspaceId(req), String(req.params.id));
       if (!doc || doc.storageKey === 'pending') throw notFound('not_found', 'Document not found');
-      res.json({ ok: true, url: await signedDownloadUrl(doc.storageKey) });
+      // Local-disk storage has no signed URLs: stream the file directly.
+      const buffer = await getObject(doc.storageKey);
+      const safeName = doc.filename.replace(/["\\\r\n]/g, '_');
+      res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.send(buffer);
     }),
   );
 
@@ -148,7 +151,8 @@ export function documentRoutes(): Router {
       const wsId = currentWorkspaceId(req);
       const doc = await req.services.knowledge.get(wsId, String(req.params.id));
       if (!doc) throw notFound('not_found', 'Document not found');
-      await enqueueIngest({ documentId: doc.id, workspaceId: wsId, kind: 'ingest' });
+      await enqueueIngest(req.services.db, { documentId: doc.id, workspaceId: wsId, kind: 'ingest' });
+      kickBackgroundDrain(req.services.db);
       res.json({ ok: true });
     }),
   );
@@ -172,6 +176,7 @@ export function documentRoutes(): Router {
         },
         req.auth!.user.id,
       );
+      kickBackgroundDrain(req.services.db);
       res.status(202).json({ ok: true });
     }),
   );

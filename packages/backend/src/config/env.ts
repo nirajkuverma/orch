@@ -26,14 +26,13 @@ const EnvSchema = z.object({
   CLIENT_IP_HEADER: z.string().default('x-forwarded-for'),
 
   DATABASE_URL: z.string().min(1),
-  REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
 
-  S3_ENDPOINT: z.string().url().default('http://localhost:9000'),
-  S3_REGION: z.string().default('us-east-1'),
-  S3_BUCKET: z.string().default('orch-uploads'),
-  S3_ACCESS_KEY_ID: z.string().default('orch'),
-  S3_SECRET_ACCESS_KEY: z.string().default('orchsecret'),
-  S3_FORCE_PATH_STYLE: boolish,
+  // Local-disk object storage (replaces S3 on single-host cPanel deploys).
+  STORAGE_DIR: z.string().default('./data/uploads'),
+
+  // Background jobs run via a MySQL-backed queue drained by a protected
+  // endpoint (cPanel cron pings it); this token authenticates that endpoint.
+  JOB_DRAIN_TOKEN: z.string().optional(),
 
   MASTER_ENCRYPTION_KEY: z.string().min(1),
   MASTER_KEY_VERSION: z.coerce.number().int().positive().default(1),
@@ -74,7 +73,7 @@ export function resetEnvCache(): void {
 
 function loadEnvDefaults(): Env {
   return EnvSchema.parse({
-    DATABASE_URL: 'postgres://orch:orch@localhost:5432/orch',
+    DATABASE_URL: 'mysql://orch:orch@localhost:3306/orch',
     MASTER_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
     AUTH_SECRET: Buffer.alloc(48, 9).toString('base64'),
   });

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { getHarness, type Harness } from './harness.js';
 import { users, sessions, messages } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import { hashPassword } from '../src/domain/auth/passwords.js';
 import { buildContext, type ConvItem } from '../src/domain/orchestration/context.js';
 import { estimateTokens } from '../src/domain/knowledge/chunk.js';
@@ -13,11 +14,12 @@ let wsId: string;
 
 beforeAll(async () => {
   h = await getHarness();
-  const [u] = await h.db
-    .insert(users)
-    .values({ email: 'm8@example.com', name: 'm8', passwordHash: await hashPassword('password12345') })
-    .returning({ id: users.id });
-  const ws = await h.services.workspaces.create({ name: 'Tok', slug: `tok-${Date.now()}`, ownerUserId: u!.id });
+  const u = await insertReturning(h.db, users, {
+    email: 'm8@example.com',
+    name: 'm8',
+    passwordHash: await hashPassword('password12345'),
+  });
+  const ws = await h.services.workspaces.create({ name: 'Tok', slug: `tok-${Date.now()}`, ownerUserId: u.id });
   wsId = ws.id;
 });
 
@@ -82,10 +84,12 @@ describe('M8 — token saving', () => {
   });
 
   it('summarizeSession stores a <=120 word summary of out-of-window turns', async () => {
-    const [s] = await h.db
-      .insert(sessions)
-      .values({ workspaceId: wsId, publicId: `m8-${Date.now()}`, tokenHash: 'a'.repeat(64), turnCount: 12 })
-      .returning({ id: sessions.id });
+    const s = await insertReturning(h.db, sessions, {
+      workspaceId: wsId,
+      publicId: `m8-${Date.now()}`,
+      tokenHash: 'a'.repeat(64),
+      turnCount: 12,
+    });
     let seq = 1;
     for (let t = 1; t <= 12; t++) {
       await h.db.insert(messages).values([
@@ -106,10 +110,12 @@ describe('M8 — token saving', () => {
   });
 
   it('summarizeSession is a no-op when nothing is out of window', async () => {
-    const [s] = await h.db
-      .insert(sessions)
-      .values({ workspaceId: wsId, publicId: `m8b-${Date.now()}`, tokenHash: 'b'.repeat(64), turnCount: 2 })
-      .returning({ id: sessions.id });
+    const s = await insertReturning(h.db, sessions, {
+      workspaceId: wsId,
+      publicId: `m8b-${Date.now()}`,
+      tokenHash: 'b'.repeat(64),
+      turnCount: 2,
+    });
     const mock: Utility = { complete: async () => 'should not be used' };
     const summary = await summarizeSession(h.db, mock, s!.id, 6);
     expect(summary).toBeNull();

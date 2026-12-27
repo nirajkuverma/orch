@@ -5,11 +5,26 @@ import { api, getWorkspace } from '../api.js';
 type Settings = Record<string, unknown>;
 
 /** A pragmatic settings editor: the key fields a workspace owner touches most. */
-const FIELDS: { key: string; label: string; type: 'text' | 'bool' | 'number' | 'color' }[] = [
+const FIELDS: {
+  key: string;
+  label: string;
+  type: 'text' | 'bool' | 'number' | 'color' | 'select';
+  options?: { value: string; label: string }[];
+}[] = [
   { key: 'enabled', label: 'Chat enabled', type: 'bool' },
   { key: 'title', label: 'Title', type: 'text' },
   { key: 'greeting', label: 'Greeting', type: 'text' },
   { key: 'placeholder', label: 'Input placeholder', type: 'text' },
+  {
+    key: 'theme',
+    label: 'Theme',
+    type: 'select',
+    options: [
+      { value: 'auto', label: 'Auto (follow visitor’s system)' },
+      { value: 'light', label: 'Light' },
+      { value: 'dark', label: 'Dark' },
+    ],
+  },
   { key: 'primary_color', label: 'Primary colour', type: 'color' },
   { key: 'consent_enabled', label: 'Consent card', type: 'bool' },
   { key: 'consent_text', label: 'Consent text', type: 'text' },
@@ -76,6 +91,17 @@ export function Settings() {
                 onChange={(e) => set(f.key, e.target.value)}
                 style={{ width: 60, height: 36, padding: 2 }}
               />
+            ) : f.type === 'select' ? (
+              <select
+                value={String(draft[f.key] ?? f.options?.[0]?.value ?? '')}
+                onChange={(e) => set(f.key, e.target.value)}
+              >
+                {f.options?.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
             ) : (
               <input value={String(draft[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />
             )}

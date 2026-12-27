@@ -28,7 +28,11 @@ export function detectLanguage(text: string, fallback = 'english'): string {
   return DICTIONARY[code] ?? fallback;
 }
 
-/** Only these dictionaries are safe to pass to to_tsvector in this build. */
+/**
+ * Recognised language labels stored on documents. (MySQL FULLTEXT has no
+ * per-language dictionary like Postgres `to_tsvector`, so this is now only a
+ * stored label, not a search parameter.)
+ */
 const SUPPORTED = new Set(Object.values(DICTIONARY).concat('simple'));
 
 export function safeDictionary(language: string | null | undefined): string {

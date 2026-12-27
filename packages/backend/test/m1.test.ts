@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createServer, type Server } from 'node:http';
 import { getHarness, type Harness } from './harness.js';
 import { users } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import { hashPassword } from '../src/domain/auth/passwords.js';
 import { chatPreset } from '../src/domain/provider/presets.js';
 
@@ -11,11 +12,12 @@ let server: Server;
 let port: number;
 
 async function makeOwner(email: string): Promise<string> {
-  const [u] = await h.db
-    .insert(users)
-    .values({ email, name: email, passwordHash: await hashPassword('password12345') })
-    .returning({ id: users.id });
-  return u!.id;
+  const u = await insertReturning(h.db, users, {
+    email,
+    name: email,
+    passwordHash: await hashPassword('password12345'),
+  });
+  return u.id;
 }
 
 async function login(email: string): Promise<{ cookie: string; csrf: string }> {

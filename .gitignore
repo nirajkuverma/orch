@@ -15,4 +15,7 @@ tmp/
 pgdata/
 miniodata/
 redisdata/
+s3data/
+mysqldata/
+data/
 drizzle/.snapshot

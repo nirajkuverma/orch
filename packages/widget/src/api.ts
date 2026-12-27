@@ -69,6 +69,16 @@ export class ApiClient {
     return Boolean(this.sessionId && this.token);
   }
 
+  /**
+   * Pre-create the session (idempotent) when the widget opens, so the server's
+   * "first message too fast" dwell timer (spec §10.1) measures real time the
+   * visitor spent in the panel rather than ~0ms. Without this the session is
+   * created at first send and every first message is rejected as `too_fast`.
+   */
+  async startSession(pageUrl: string, locale: string): Promise<void> {
+    await this.ensureSession(pageUrl, locale);
+  }
+
   private persist(): void {
     try {
       if (this.sessionId && this.token) {

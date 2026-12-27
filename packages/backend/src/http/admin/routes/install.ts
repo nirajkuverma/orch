@@ -1,8 +1,10 @@
 import { Router } from 'express';
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
 import { z } from 'zod';
 import { badRequest, notFound } from '@orch/shared';
+import { selectById } from '../../../db/returning.js';
 import { asyncHandler } from '../../middleware/common.js';
 import {
   requireAuth,
@@ -17,6 +19,18 @@ const CreateKey = z.object({
   allowedOrigins: z.array(z.string()).default([]),
   isServerKey: z.boolean().optional(),
 });
+
+/** Generate an 8-digit numeric widget key (10000000–99999999). */
+function generate8DigitKey(): string {
+  return String(randomInt(10_000_000, 100_000_000));
+}
+
+/** MySQL duplicate-key error (ER_DUP_ENTRY / errno 1062). */
+function isUniqueViolation(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const e = err as { code?: string; errno?: number };
+  return e.code === 'ER_DUP_ENTRY' || e.errno === 1062;
+}
 
 /** Install screen: widget keys + allowed origins (spec §14.1, §12.5). */
 export function installRoutes(): Router {
@@ -45,16 +59,24 @@ export function installRoutes(): Router {
     asyncHandler(async (req, res) => {
       const parsed = CreateKey.safeParse(req.body);
       if (!parsed.success) throw badRequest('invalid_body', 'Invalid widget key body');
-      const publicKey = `pk_${randomBytes(18).toString('base64url')}`;
-      const [row] = await req.services.db
-        .insert(widgetKeys)
-        .values({
-          workspaceId: currentWorkspaceId(req),
-          publicKey,
-          allowedOriginsJson: parsed.data.allowedOrigins,
-          isServerKey: parsed.data.isServerKey ?? false,
-        })
-        .returning();
+      // 8-digit numeric keys collide (only ~90M values) and the column is UNIQUE,
+      // so retry a few times before giving up.
+      let row: typeof widgetKeys.$inferSelect | undefined;
+      for (let attempt = 0; attempt < 10 && !row; attempt++) {
+        const id = uuidv7();
+        try {
+          await req.services.db.insert(widgetKeys).values({
+            id,
+            workspaceId: currentWorkspaceId(req),
+            publicKey: generate8DigitKey(),
+            allowedOriginsJson: parsed.data.allowedOrigins,
+            isServerKey: parsed.data.isServerKey ?? false,
+          });
+          row = await selectById(req.services.db, widgetKeys, id);
+        } catch (err) {
+          if (!isUniqueViolation(err) || attempt === 9) throw err;
+        }
+      }
       res.status(201).json({ ok: true, key: row });
     }),
   );
@@ -74,12 +96,16 @@ export function installRoutes(): Router {
       const set: Partial<typeof widgetKeys.$inferInsert> = {};
       if (body.data.allowedOrigins !== undefined) set.allowedOriginsJson = body.data.allowedOrigins;
       if (body.data.isActive !== undefined) set.isActive = body.data.isActive;
-      const [row] = await req.services.db
-        .update(widgetKeys)
-        .set(set)
-        .where(and(eq(widgetKeys.workspaceId, wsId), eq(widgetKeys.id, String(req.params.id))))
-        .returning();
-      if (!row) throw notFound('not_found', 'Widget key not found');
+      const keyId = String(req.params.id);
+      const cond = and(eq(widgetKeys.workspaceId, wsId), eq(widgetKeys.id, keyId));
+      const existing = await req.services.db
+        .select({ id: widgetKeys.id })
+        .from(widgetKeys)
+        .where(cond)
+        .limit(1);
+      if (!existing[0]) throw notFound('not_found', 'Widget key not found');
+      if (Object.keys(set).length > 0) await req.services.db.update(widgetKeys).set(set).where(cond);
+      const row = await selectById(req.services.db, widgetKeys, keyId);
       res.json({ ok: true, key: row });
     }),
   );

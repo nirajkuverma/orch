@@ -27,11 +27,11 @@ export class ReportsService {
 
     const rows = await this.db
       .select({
-        sessions: sql<number>`count(*)::int`,
-        flagged: sql<number>`count(*) filter (where ${sessions.status} = 'flagged')::int`,
-        tokensIn: sql<number>`coalesce(sum(${sessions.tokensIn}),0)::bigint`,
-        tokensOut: sql<number>`coalesce(sum(${sessions.tokensOut}),0)::bigint`,
-        costMicros: sql<number>`coalesce(sum(${sessions.costMicros}),0)::bigint`,
+        sessions: sql<number>`count(*)`,
+        flagged: sql<number>`sum(case when ${sessions.status} = 'flagged' then 1 else 0 end)`,
+        tokensIn: sql<number>`coalesce(sum(${sessions.tokensIn}),0)`,
+        tokensOut: sql<number>`coalesce(sum(${sessions.tokensOut}),0)`,
+        costMicros: sql<number>`coalesce(sum(${sessions.costMicros}),0)`,
       })
       .from(sessions)
       .where(and(...conds));
@@ -41,7 +41,7 @@ export class ReportsService {
     if (range.from) leadConds.push(gte(leads.createdAt, range.from));
     if (range.to) leadConds.push(lte(leads.createdAt, range.to));
     const leadRows = await this.db
-      .select({ n: sql<number>`count(*)::int` })
+      .select({ n: sql<number>`count(*)` })
       .from(leads)
       .where(and(...leadConds));
 
@@ -60,19 +60,26 @@ export class ReportsService {
    * that ended flagged (fallback/stop) — a signal for missing knowledge.
    */
   async unanswered(workspaceId: string, limit = 50): Promise<{ sessionId: string; question: string; at: Date }[]> {
-    const rows = await this.db.execute(sql`
-      select distinct on (m.session_id)
-        m.session_id as session_id, m.content as question, m.created_at as at
+    // MySQL has no DISTINCT ON: take the visitor's highest-seq (last) message
+    // in each flagged session via a correlated max-seq subquery.
+    const [rows] = (await this.db.execute(sql`
+      select m.session_id as session_id, m.content as question, m.created_at as at
       from ${messages} m
       join ${sessions} s on s.id = m.session_id
       where s.workspace_id = ${workspaceId}
         and s.status = 'flagged'
         and m.item_type = 'message'
         and m.role = 'user'
-      order by m.session_id, m.seq desc
+        and m.seq = (
+          select max(m2.seq) from ${messages} m2
+          where m2.session_id = m.session_id
+            and m2.item_type = 'message'
+            and m2.role = 'user'
+        )
+      order by m.created_at desc
       limit ${limit}
-    `);
-    return (rows as unknown as { session_id: string; question: string; at: Date }[]).map((r) => ({
+    `)) as unknown as [{ session_id: string; question: string; at: Date }[], unknown];
+    return rows.map((r) => ({
       sessionId: r.session_id,
       question: r.question,
       at: r.at,

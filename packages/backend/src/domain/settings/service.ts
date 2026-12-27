@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
 import { settings } from '../../db/schema.js';
 import { normalizeSettings, defaultSettings, type Settings } from './schema.js';
@@ -27,8 +27,7 @@ export class SettingsService {
     await this.db
       .insert(settings)
       .values({ workspaceId, valuesJson: merged, updatedBy })
-      .onConflictDoUpdate({
-        target: settings.workspaceId,
+      .onDuplicateKeyUpdate({
         set: {
           valuesJson: merged,
           updatedBy,
@@ -46,7 +45,8 @@ export class SettingsService {
     await this.db
       .insert(settings)
       .values({ workspaceId, valuesJson: merged })
-      .onConflictDoNothing({ target: settings.workspaceId });
+      // No-op on PK conflict = "do nothing" (keep existing settings).
+      .onDuplicateKeyUpdate({ set: { workspaceId: sql`workspace_id` } });
     return this.get(workspaceId);
   }
 }

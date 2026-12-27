@@ -11,7 +11,7 @@ export const requireAuth: RequestHandler = asyncHandler(async (req, _res, next) 
   const cookies = cookie.parse(req.headers.cookie ?? '');
   const sid = cookies[env.SESSION_COOKIE_NAME];
   if (!sid) throw unauthorized();
-  const session = await getSession(sid);
+  const session = await getSession(req.services.db, sid);
   if (!session) throw unauthorized();
   const user = await req.services.auth.getUser(session.userId);
   if (!user) throw unauthorized();

@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import { eq, sql } from 'drizzle-orm';
 import { getHarness, getStorage, type Harness } from './harness.js';
 import { users, providerProfiles, sessions, messages, traces, toolRuns } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import { hashPassword } from '../src/domain/auth/passwords.js';
 import { responsesPreset } from '../src/domain/provider/presets.js';
 import { runTurn } from '../src/domain/orchestration/loop.js';
@@ -37,11 +38,12 @@ beforeAll(async () => {
   await new Promise<void>((r) => providerServer.listen(0, '127.0.0.1', r));
   providerUrl = `http://127.0.0.1:${(providerServer.address() as { port: number }).port}/r`;
 
-  const [u] = await h.db
-    .insert(users)
-    .values({ email: 'm7@example.com', name: 'm7', passwordHash: await hashPassword('password12345') })
-    .returning({ id: users.id });
-  const ws = await h.services.workspaces.create({ name: 'Obs', slug: `obs-${Date.now()}`, ownerUserId: u!.id });
+  const u = await insertReturning(h.db, users, {
+    email: 'm7@example.com',
+    name: 'm7',
+    passwordHash: await hashPassword('password12345'),
+  });
+  const ws = await h.services.workspaces.create({ name: 'Obs', slug: `obs-${Date.now()}`, ownerUserId: u.id });
   wsId = ws.id;
   await h.services.settings.patch(wsId, { provider_host_allowlist: ['127.0.0.1'] });
 
@@ -101,19 +103,17 @@ describe('M7 — observability, reports, retention', () => {
   it('ACCEPTANCE: retention deletes sessions older than the setting and nothing newer', async () => {
     await h.services.settings.patch(wsId, { session_retention_days: 30 });
     // An old session (60 days) and a fresh one.
-    const [oldS] = await h.db
-      .insert(sessions)
-      .values({
-        workspaceId: wsId,
-        publicId: `old-${Date.now()}`,
-        tokenHash: 'a'.repeat(64),
-        createdAt: sql`now() - interval '60 days'`,
-      })
-      .returning({ id: sessions.id });
-    const [freshS] = await h.db
-      .insert(sessions)
-      .values({ workspaceId: wsId, publicId: `fresh-${Date.now()}`, tokenHash: 'b'.repeat(64) })
-      .returning({ id: sessions.id });
+    const oldS = await insertReturning(h.db, sessions, {
+      workspaceId: wsId,
+      publicId: `old-${Date.now()}`,
+      tokenHash: 'a'.repeat(64),
+      createdAt: sql`now() - interval 60 day`,
+    });
+    const freshS = await insertReturning(h.db, sessions, {
+      workspaceId: wsId,
+      publicId: `fresh-${Date.now()}`,
+      tokenHash: 'b'.repeat(64),
+    });
 
     const result = await runRetentionForWorkspace(h.db, wsId);
     expect(result.sessionsDeleted).toBeGreaterThanOrEqual(1);

@@ -68,7 +68,9 @@ export async function runTurn(deps: TurnDeps, input: TurnInput): Promise<TurnRes
   }
 
   const ttl = Math.max(lockTtl, (profile.maxSeconds + 15) * 1000);
-  return withSessionLock(input.sessionId, ttl, () => runLocked(deps, input, profile, settings));
+  return withSessionLock(deps.db, input.sessionId, ttl, () =>
+    runLocked(deps, input, profile, settings),
+  );
 }
 
 async function runLocked(
@@ -226,7 +228,7 @@ async function runLocked(
       // Token saving (§8.5): once the conversation is long enough, schedule an
       // out-of-band summary so later turns send a short memory, not the history.
       if (settings.summary_enabled && turnNo >= settings.summary_trigger_turns) {
-        void enqueueSummary({
+        void enqueueSummary(deps.db, {
           sessionId: session.id,
           workspaceId: input.workspaceId,
           historyWindow: profile.historyWindow,
@@ -323,7 +325,7 @@ async function runLocked(
       .set({
         turnCount: turnNo,
         status,
-        stateJson: sql`${JSON.stringify(state)}::jsonb`,
+        stateJson: state,
         summary: session!.summary,
         previousResponseId: session!.previousResponseId,
         tokensIn: sql`${sessions.tokensIn} + ${tokensIn}`,

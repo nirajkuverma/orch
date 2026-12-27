@@ -1,9 +1,9 @@
-import { getRedis } from './redis.js';
-
 /**
- * Sliding-window rate limiter (spec §10.2) backed by a Redis sorted set of
- * request timestamps per key. Each check drops timestamps older than the
- * window, counts the rest, and (if under the limit) records the new one.
+ * Sliding-window rate limiter (spec §10.2). On single-process cPanel hosting
+ * there is no Redis, so this keeps per-key request timestamps in memory. Each
+ * check drops timestamps older than the window, counts the rest, and (if under
+ * the limit) records the new one. State is per-process; that is acceptable
+ * because the app runs as a single Node process.
  */
 export interface RateResult {
   allowed: boolean;
@@ -12,42 +12,44 @@ export interface RateResult {
   resetSeconds: number;
 }
 
-const SCRIPT = `
-local key = KEYS[1]
-local now = tonumber(ARGV[1])
-local window = tonumber(ARGV[2])
-local limit = tonumber(ARGV[3])
-local member = ARGV[4]
-redis.call("ZREMRANGEBYSCORE", key, 0, now - window)
-local count = redis.call("ZCARD", key)
-if count < limit then
-  redis.call("ZADD", key, now, member)
-  redis.call("PEXPIRE", key, window)
-  return {1, limit - count - 1, 0}
-end
-local oldest = redis.call("ZRANGE", key, 0, 0, "WITHSCORES")
-local reset = 0
-if oldest[2] then
-  reset = math.ceil((tonumber(oldest[2]) + window - now) / 1000)
-end
-return {0, 0, reset}`;
+const buckets = new Map<string, number[]>();
+let lastSweep = 0;
 
-export async function checkRateLimit(
+/** Drop keys whose newest timestamp is older than `maxWindowMs` to cap memory. */
+function sweep(now: number, maxWindowMs: number): void {
+  if (now - lastSweep < 60_000) return;
+  lastSweep = now;
+  for (const [k, stamps] of buckets) {
+    if (stamps.length === 0 || stamps[stamps.length - 1]! < now - maxWindowMs) {
+      buckets.delete(k);
+    }
+  }
+}
+
+export function checkRateLimit(
   key: string,
   limit: number,
   windowSeconds: number,
-): Promise<RateResult> {
+): RateResult {
   const now = Date.now();
   const windowMs = windowSeconds * 1000;
-  const member = `${now}-${Math.random().toString(36).slice(2)}`;
-  const res = (await getRedis().eval(
-    SCRIPT,
-    1,
-    `rl:${key}`,
-    String(now),
-    String(windowMs),
-    String(limit),
-    member,
-  )) as [number, number, number];
-  return { allowed: res[0] === 1, remaining: Math.max(0, res[1]), resetSeconds: res[2] };
+  sweep(now, windowMs);
+
+  const k = `rl:${key}`;
+  const stamps = (buckets.get(k) ?? []).filter((t) => t > now - windowMs);
+  if (stamps.length < limit) {
+    stamps.push(now);
+    buckets.set(k, stamps);
+    return { allowed: true, remaining: Math.max(0, limit - stamps.length), resetSeconds: 0 };
+  }
+  buckets.set(k, stamps);
+  const oldest = stamps[0]!;
+  const resetSeconds = Math.max(0, Math.ceil((oldest + windowMs - now) / 1000));
+  return { allowed: false, remaining: 0, resetSeconds };
+}
+
+/** For tests: clear all rate-limit state. */
+export function resetRateLimits(): void {
+  buckets.clear();
+  lastSweep = 0;
 }

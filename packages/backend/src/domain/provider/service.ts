@@ -1,6 +1,7 @@
 import { and, eq, ne } from 'drizzle-orm';
 import { extractPlaceholders, AppError, badRequest } from '@orch/shared';
 import type { Database } from '../../db/client.js';
+import { insertReturning, selectById } from '../../db/returning.js';
 import { providerProfiles, providerProfileRevisions } from '../../db/schema.js';
 import { SecretsService } from '../secrets/service.js';
 import { SettingsService } from '../settings/service.js';
@@ -100,31 +101,28 @@ export class ProviderService {
 
   async create(workspaceId: string, input: ProfileInput, userId?: string) {
     ProviderService.validatePlaceholders(input);
-    const [row] = await this.db
-      .insert(providerProfiles)
-      .values({
-        workspaceId,
-        name: input.name,
-        method: input.method ?? 'POST',
-        url: input.url,
-        headersJson: input.headers ?? [],
-        bodyTemplate: input.bodyTemplate,
-        responseMapJson: input.responseMap,
-        style: input.style ?? input.responseMap.style ?? 'chat',
-        memoryMode: input.memoryMode ?? 'stateless',
-        instructions: input.instructions ?? '',
-        maxRounds: input.maxRounds ?? 6,
-        maxSeconds: input.maxSeconds ?? 45,
-        maxOutputTokens: input.maxOutputTokens ?? 2000,
-        maxToolCalls: input.maxToolCalls ?? 8,
-        historyWindow: input.historyWindow ?? 12,
-        priceInPerMillion: input.priceInPerMillion ?? 0,
-        priceOutPerMillion: input.priceOutPerMillion ?? 0,
-        updatedBy: userId,
-      })
-      .returning();
-    await this.saveRevision(row!.id, 1, input, userId);
-    return row!;
+    const row = await insertReturning(this.db, providerProfiles, {
+      workspaceId,
+      name: input.name,
+      method: input.method ?? 'POST',
+      url: input.url,
+      headersJson: input.headers ?? [],
+      bodyTemplate: input.bodyTemplate,
+      responseMapJson: input.responseMap,
+      style: input.style ?? input.responseMap.style ?? 'chat',
+      memoryMode: input.memoryMode ?? 'stateless',
+      instructions: input.instructions ?? '',
+      maxRounds: input.maxRounds ?? 6,
+      maxSeconds: input.maxSeconds ?? 45,
+      maxOutputTokens: input.maxOutputTokens ?? 2000,
+      maxToolCalls: input.maxToolCalls ?? 8,
+      historyWindow: input.historyWindow ?? 12,
+      priceInPerMillion: input.priceInPerMillion ?? 0,
+      priceOutPerMillion: input.priceOutPerMillion ?? 0,
+      updatedBy: userId,
+    });
+    await this.saveRevision(row.id, 1, input, userId);
+    return row;
   }
 
   async update(workspaceId: string, id: string, input: ProfileInput, userId?: string) {
@@ -132,7 +130,7 @@ export class ProviderService {
     if (!existing) throw new AppError('not_found', 'Profile not found', { status: 404 });
     ProviderService.validatePlaceholders(input);
     const version = existing.version + 1;
-    const [row] = await this.db
+    await this.db
       .update(providerProfiles)
       .set({
         name: input.name,
@@ -157,10 +155,10 @@ export class ProviderService {
         // Any edit invalidates the prior successful "Send once".
         lastSendOkAt: null,
       })
-      .where(and(eq(providerProfiles.workspaceId, workspaceId), eq(providerProfiles.id, id)))
-      .returning();
+      .where(and(eq(providerProfiles.workspaceId, workspaceId), eq(providerProfiles.id, id)));
+    const row = await selectById(this.db, providerProfiles, id);
     await this.saveRevision(id, version, input, userId);
-    return row!;
+    return row;
   }
 
   private async saveRevision(

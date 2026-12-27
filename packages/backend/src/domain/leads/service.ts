@@ -1,4 +1,5 @@
 import { and, eq, or, gt, sql } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
 import type { Database } from '../../db/client.js';
 import { leads } from '../../db/schema.js';
 import { SettingsService } from '../settings/service.js';
@@ -47,21 +48,20 @@ export class LeadsService {
       if (existing[0]) return { id: existing[0].id, duplicate: true };
     }
 
-    const [row] = await this.db
-      .insert(leads)
-      .values({
-        workspaceId,
-        sessionId: sessionId ?? undefined,
-        name: input.name,
-        email: input.email,
-        phone: input.phone,
-        note: input.note,
-        consent: true,
-        consentTextVersion: input.consentTextVersion,
-        sourcePage: input.sourcePage,
-      })
-      .returning({ id: leads.id });
-    return { id: row!.id, duplicate: false };
+    const id = uuidv7();
+    await this.db.insert(leads).values({
+      id,
+      workspaceId,
+      sessionId: sessionId ?? undefined,
+      name: input.name,
+      email: input.email,
+      phone: input.phone,
+      note: input.note,
+      consent: true,
+      consentTextVersion: input.consentTextVersion,
+      sourcePage: input.sourcePage,
+    });
+    return { id, duplicate: false };
   }
 }
 

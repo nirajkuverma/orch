@@ -192,11 +192,19 @@ export class ToolRunner {
           .set({ consecutiveFailures: 0 })
           .where(and(eq(tools.workspaceId, params.workspaceId), eq(tools.name, params.call.name)));
       } else {
-        const [updated] = await this.db
+        const failCond = and(
+          eq(tools.workspaceId, params.workspaceId),
+          eq(tools.name, params.call.name),
+        );
+        await this.db
           .update(tools)
           .set({ consecutiveFailures: sql`${tools.consecutiveFailures} + 1` })
-          .where(and(eq(tools.workspaceId, params.workspaceId), eq(tools.name, params.call.name)))
-          .returning({ failures: tools.consecutiveFailures });
+          .where(failCond);
+        const [updated] = await this.db
+          .select({ failures: tools.consecutiveFailures })
+          .from(tools)
+          .where(failCond)
+          .limit(1);
         if (updated && updated.failures >= AUTO_DISABLE_AFTER) {
           await this.db
             .update(tools)

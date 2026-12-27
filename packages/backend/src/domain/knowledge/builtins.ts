@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
 import { sessions } from '../../db/schema.js';
 import { SettingsService } from '../settings/service.js';
@@ -30,7 +30,7 @@ async function rememberSeen(db: Database, sessionId: string, chunkIds: string[])
   const next = [...new Set([...prev, ...chunkIds])].slice(-500);
   await db
     .update(sessions)
-    .set({ stateJson: sql`${JSON.stringify({ ...state, seen_chunks: next })}::jsonb` })
+    .set({ stateJson: { ...state, seen_chunks: next } })
     .where(eq(sessions.id, sessionId));
 }
 

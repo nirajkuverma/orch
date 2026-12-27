@@ -1,43 +1,36 @@
 services:
-  postgres:
-    image: postgres:16-alpine
+  mysql:
+    image: mysql:8.0
     environment:
-      POSTGRES_USER: orch
-      POSTGRES_PASSWORD: orch
-      POSTGRES_DB: orch
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: orch
+      MYSQL_PASSWORD: orch
+      MYSQL_DATABASE: orch
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
     ports:
-      - "5433:5432"
+      - "3306:3306"
     volumes:
-      - ./pgdata:/var/lib/postgresql/data
+      - ./mysqldata:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U orch -d orch"]
+      test: ["CMD", "mysqladmin", "ping", "-uorch", "-porch"]
       interval: 5s
       timeout: 5s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "6381:6379"
-    volumes:
-      - ./redisdata:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
-  # S3-compatible object storage. MinIO's public images are now gated, so dev
-  # uses adobe/s3mock (API-compatible); production points S3_ENDPOINT at a real
-  # S3/R2/MinIO. The uploads bucket is created on startup via initialBuckets.
-  s3:
-    image: adobe/s3mock:latest
+  # phpMyAdmin for browsing/administering the MySQL database in dev.
+  phpmyadmin:
+    image: phpmyadmin:5
     environment:
-      initialBuckets: orch-uploads
-      retainFilesOnExit: "true"
-      root: /data
+      PMA_HOST: mysql
+      PMA_PORT: 3306
     ports:
-      - "9090:9090"
-    volumes:
-      - ./s3data:/data
+      - "8080:80"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+# Object storage is the local filesystem (STORAGE_DIR), so no storage service
+# is needed. Background jobs run inside the API process (drained via cron),
+# so there is no Redis and no worker service.

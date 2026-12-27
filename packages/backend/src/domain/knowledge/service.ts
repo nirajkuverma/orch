@@ -1,4 +1,5 @@
 import { and, eq, count } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
 import { AppError, badRequest, notFound } from '@orch/shared';
 import type { Database } from '../../db/client.js';
 import { documents, documentVersions, chunks } from '../../db/schema.js';
@@ -61,38 +62,37 @@ export class KnowledgeService {
     if (dup) return { documentId: dup.id, duplicate: true };
 
     // Insert the document row first to get an id for the storage key.
-    const [doc] = await this.db
-      .insert(documents)
-      .values({
-        workspaceId,
-        title: input.title || input.filename,
-        filename: input.filename,
-        mimeType: input.mimeType,
-        sizeBytes: input.buffer.length,
-        storageKey: 'pending',
-        sha256: hash,
-        status: 'uploaded',
-        collectionId: input.collectionId,
-        tagsJson: input.tags ?? [],
-        sourceUrl: input.sourceUrl,
-        isPublished: input.isPublished ?? true,
-        uploadedBy: userId,
-      })
-      .returning();
+    const docId = uuidv7();
+    await this.db.insert(documents).values({
+      id: docId,
+      workspaceId,
+      title: input.title || input.filename,
+      filename: input.filename,
+      mimeType: input.mimeType,
+      sizeBytes: input.buffer.length,
+      storageKey: 'pending',
+      sha256: hash,
+      status: 'uploaded',
+      collectionId: input.collectionId,
+      tagsJson: input.tags ?? [],
+      sourceUrl: input.sourceUrl,
+      isPublished: input.isPublished ?? true,
+      uploadedBy: userId,
+    });
 
-    const key = documentStorageKey(workspaceId, doc!.id, 1, input.filename);
+    const key = documentStorageKey(workspaceId, docId, 1, input.filename);
     await putObject(key, input.buffer, input.mimeType);
-    await this.db.update(documents).set({ storageKey: key }).where(eq(documents.id, doc!.id));
+    await this.db.update(documents).set({ storageKey: key }).where(eq(documents.id, docId));
     await this.db.insert(documentVersions).values({
-      documentId: doc!.id,
+      documentId: docId,
       version: 1,
       storageKey: key,
       sha256: hash,
       uploadedBy: userId,
     });
 
-    await this.enqueue({ documentId: doc!.id, workspaceId, kind: 'ingest' });
-    return { documentId: doc!.id, duplicate: false };
+    await this.enqueue({ documentId: docId, workspaceId, kind: 'ingest' });
+    return { documentId: docId, duplicate: false };
   }
 
   /** Replace a file: new version, re-ingest (chunks swap atomically on ready). */

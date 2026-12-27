@@ -1,90 +1,90 @@
 import { sql } from 'drizzle-orm';
 import {
-  pgTable,
+  mysqlTable,
+  varchar,
   text,
-  integer,
+  int,
   bigint,
   boolean,
-  timestamp,
-  jsonb,
+  datetime,
+  json,
+  char,
   primaryKey,
   uniqueIndex,
   index,
-  customType,
-  char,
-} from 'drizzle-orm/pg-core';
+} from 'drizzle-orm/mysql-core';
 import { uuidv7 } from 'uuidv7';
 
-/** Postgres tsvector column (full-text search, keyword-only retrieval). */
-export const tsvector = customType<{ data: string }>({
-  dataType() {
-    return 'tsvector';
-  },
-});
+// ── Column helpers ───────────────────────────────────────────────────────────
+// MySQL cannot index/PK an unbounded TEXT column, so every id, foreign key,
+// unique or indexed string is a bounded varchar. Free-form bodies stay TEXT.
 
+/** uuidv7 primary key (36 chars). */
 const id = () =>
-  text('id')
+  varchar('id', { length: 36 })
     .primaryKey()
     .$defaultFn(() => uuidv7());
 
-const ts = (name: string) =>
-  timestamp(name, { withTimezone: true, mode: 'date', precision: 3 });
+/** A foreign-key / id reference column (uuidv7, 36 chars). */
+const idRef = (name: string) => varchar(name, { length: 36 });
 
-const createdAt = () => ts('created_at').notNull().defaultNow();
-const updatedAt = () => ts('updated_at').notNull().defaultNow();
+/** datetime(3) with an app-side default so it is DB-portable. */
+const ts = (name: string) => datetime(name, { mode: 'date', fsp: 3 });
+const createdAt = () => ts('created_at').notNull().$defaultFn(() => new Date());
+const updatedAt = () => ts('updated_at').notNull().$defaultFn(() => new Date());
 
 // ── Workspaces & users ──────────────────────────────────────────────────────
 
-export const workspaces = pgTable('workspaces', {
+export const workspaces = mysqlTable('workspaces', {
   id: id(),
-  name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
-  timezone: text('timezone').notNull().default('UTC'),
-  defaultLanguage: text('default_language').notNull().default('english'),
-  status: text('status').notNull().default('active'), // active | suspended
+  name: varchar('name', { length: 255 }).notNull(),
+  slug: varchar('slug', { length: 255 }).notNull().unique(),
+  timezone: varchar('timezone', { length: 64 }).notNull().default('UTC'),
+  defaultLanguage: varchar('default_language', { length: 64 }).notNull().default('english'),
+  status: varchar('status', { length: 32 }).notNull().default('active'), // active | suspended
   /** Per-workspace HMAC salt for ip hashing (never leaves the server). */
-  ipSalt: text('ip_salt').notNull(),
+  ipSalt: varchar('ip_salt', { length: 64 }).notNull(),
   createdAt: createdAt(),
 });
 
-export const users = pgTable('users', {
+export const users = mysqlTable('users', {
   id: id(),
-  email: text('email').notNull().unique(),
+  email: varchar('email', { length: 320 }).notNull().unique(),
   passwordHash: text('password_hash').notNull(),
-  name: text('name').notNull(),
+  name: varchar('name', { length: 255 }).notNull(),
   mfaSecretEnc: text('mfa_secret_enc'),
   lastLoginAt: ts('last_login_at'),
-  failedLogins: integer('failed_logins').notNull().default(0),
+  failedLogins: int('failed_logins').notNull().default(0),
   lockedUntil: ts('locked_until'),
   createdAt: createdAt(),
 });
 
-export const workspaceMembers = pgTable(
+export const workspaceMembers = mysqlTable(
   'workspace_members',
   {
-    workspaceId: text('workspace_id')
+    workspaceId: idRef('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    userId: text('user_id')
+    userId: idRef('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    role: text('role').notNull(), // owner | admin | editor | viewer
+    role: varchar('role', { length: 32 }).notNull(), // owner | admin | editor | viewer
     createdAt: createdAt(),
   },
   (t) => ({ pk: primaryKey({ columns: [t.workspaceId, t.userId] }) }),
 );
 
-export const auditLog = pgTable(
+export const auditLog = mysqlTable(
   'audit_log',
   {
     id: id(),
-    workspaceId: text('workspace_id'),
-    userId: text('user_id'),
-    action: text('action').notNull(),
-    targetType: text('target_type'),
-    targetId: text('target_id'),
-    diffJson: jsonb('diff_json'),
-    ipHash: text('ip_hash'),
+    workspaceId: idRef('workspace_id'),
+    userId: idRef('user_id'),
+    action: varchar('action', { length: 128 }).notNull(),
+    targetType: varchar('target_type', { length: 64 }),
+    targetId: varchar('target_id', { length: 64 }),
+    diffJson: json('diff_json'),
+    ipHash: varchar('ip_hash', { length: 64 }),
     createdAt: createdAt(),
   },
   (t) => ({ byWs: index('audit_ws_idx').on(t.workspaceId, t.createdAt) }),
@@ -92,39 +92,39 @@ export const auditLog = pgTable(
 
 // ── Settings, keys, secrets ─────────────────────────────────────────────────
 
-export const settings = pgTable('settings', {
-  workspaceId: text('workspace_id')
+export const settings = mysqlTable('settings', {
+  workspaceId: idRef('workspace_id')
     .primaryKey()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  valuesJson: jsonb('values_json').notNull(),
-  version: integer('version').notNull().default(1),
-  updatedBy: text('updated_by'),
+  valuesJson: json('values_json').notNull(),
+  version: int('version').notNull().default(1),
+  updatedBy: idRef('updated_by'),
   updatedAt: updatedAt(),
 });
 
-export const widgetKeys = pgTable('widget_keys', {
+export const widgetKeys = mysqlTable('widget_keys', {
   id: id(),
-  workspaceId: text('workspace_id')
+  workspaceId: idRef('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  publicKey: text('public_key').notNull().unique(),
-  allowedOriginsJson: jsonb('allowed_origins_json').notNull().default(sql`'[]'::jsonb`),
+  publicKey: varchar('public_key', { length: 64 }).notNull().unique(),
+  allowedOriginsJson: json('allowed_origins_json').notNull().$defaultFn(() => [] as string[]),
   isServerKey: boolean('is_server_key').notNull().default(false),
   isActive: boolean('is_active').notNull().default(true),
   createdAt: createdAt(),
 });
 
-export const secrets = pgTable(
+export const secrets = mysqlTable(
   'secrets',
   {
     id: id(),
-    workspaceId: text('workspace_id')
+    workspaceId: idRef('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
+    name: varchar('name', { length: 255 }).notNull(),
     ciphertext: text('ciphertext').notNull(),
-    keyVersion: integer('key_version').notNull(),
-    createdBy: text('created_by'),
+    keyVersion: int('key_version').notNull(),
+    createdBy: idRef('created_by'),
     createdAt: createdAt(),
   },
   (t) => ({ uq: uniqueIndex('secrets_ws_name_uq').on(t.workspaceId, t.name) }),
@@ -132,223 +132,217 @@ export const secrets = pgTable(
 
 // ── Provider profiles ───────────────────────────────────────────────────────
 
-export const providerProfiles = pgTable(
-  'provider_profiles',
-  {
-    id: id(),
-    workspaceId: text('workspace_id')
-      .notNull()
-      .references(() => workspaces.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    isActive: boolean('is_active').notNull().default(false),
-    method: text('method').notNull().default('POST'),
-    url: text('url').notNull(),
-    headersJson: jsonb('headers_json').notNull().default(sql`'[]'::jsonb`),
-    bodyTemplate: text('body_template').notNull(),
-    responseMapJson: jsonb('response_map_json').notNull(),
-    style: text('style').notNull().default('chat'), // responses | chat | messages
-    memoryMode: text('memory_mode').notNull().default('stateless'),
-    instructions: text('instructions').notNull().default(''),
-    maxRounds: integer('max_rounds').notNull().default(6),
-    maxSeconds: integer('max_seconds').notNull().default(45),
-    maxOutputTokens: integer('max_output_tokens').notNull().default(2000),
-    maxToolCalls: integer('max_tool_calls').notNull().default(8),
-    historyWindow: integer('history_window').notNull().default(12),
-    priceInPerMillion: integer('price_in_per_million').notNull().default(0),
-    priceOutPerMillion: integer('price_out_per_million').notNull().default(0),
-    lastSendOkAt: ts('last_send_ok_at'),
-    version: integer('version').notNull().default(1),
-    updatedBy: text('updated_by'),
-    updatedAt: updatedAt(),
-  },
-  (t) => ({
-    // Exactly one active profile per workspace.
-    oneActive: uniqueIndex('one_active_profile_per_ws')
-      .on(t.workspaceId)
-      .where(sql`${t.isActive} = true`),
-  }),
-);
-
-export const providerProfileRevisions = pgTable('provider_profile_revisions', {
+export const providerProfiles = mysqlTable('provider_profiles', {
   id: id(),
-  profileId: text('profile_id')
+  workspaceId: idRef('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 255 }).notNull(),
+  // NOTE: MySQL has no partial unique index, so the old
+  // "exactly one active profile per workspace" constraint is enforced in the
+  // application layer (ProviderService) instead of the DB.
+  isActive: boolean('is_active').notNull().default(false),
+  method: varchar('method', { length: 16 }).notNull().default('POST'),
+  url: varchar('url', { length: 1024 }).notNull(),
+  headersJson: json('headers_json').notNull().$defaultFn(() => [] as unknown[]),
+  bodyTemplate: text('body_template').notNull(),
+  responseMapJson: json('response_map_json').notNull(),
+  style: varchar('style', { length: 32 }).notNull().default('chat'), // responses | chat | messages
+  memoryMode: varchar('memory_mode', { length: 32 }).notNull().default('stateless'),
+  instructions: text('instructions').notNull(),
+  maxRounds: int('max_rounds').notNull().default(6),
+  maxSeconds: int('max_seconds').notNull().default(45),
+  maxOutputTokens: int('max_output_tokens').notNull().default(2000),
+  maxToolCalls: int('max_tool_calls').notNull().default(8),
+  historyWindow: int('history_window').notNull().default(12),
+  priceInPerMillion: int('price_in_per_million').notNull().default(0),
+  priceOutPerMillion: int('price_out_per_million').notNull().default(0),
+  lastSendOkAt: ts('last_send_ok_at'),
+  version: int('version').notNull().default(1),
+  updatedBy: idRef('updated_by'),
+  updatedAt: updatedAt(),
+});
+
+export const providerProfileRevisions = mysqlTable('provider_profile_revisions', {
+  id: id(),
+  profileId: idRef('profile_id')
     .notNull()
     .references(() => providerProfiles.id, { onDelete: 'cascade' }),
-  version: integer('version').notNull(),
-  payloadJson: jsonb('payload_json').notNull(), // secrets excluded
-  savedBy: text('saved_by'),
+  version: int('version').notNull(),
+  payloadJson: json('payload_json').notNull(), // secrets excluded
+  savedBy: idRef('saved_by'),
   savedAt: createdAt(),
 });
 
 // ── Tools ───────────────────────────────────────────────────────────────────
 
-export const tools = pgTable(
+export const tools = mysqlTable(
   'tools',
   {
     id: id(),
-    workspaceId: text('workspace_id')
+    workspaceId: idRef('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    description: text('description').notNull().default(''),
-    parametersSchemaJson: jsonb('parameters_schema_json').notNull(),
-    kind: text('kind').notNull(), // builtin | webhook
-    builtinHandler: text('builtin_handler'),
-    webhookUrl: text('webhook_url'),
-    webhookSecretRef: text('webhook_secret_ref'),
+    name: varchar('name', { length: 255 }).notNull(),
+    description: text('description').notNull(),
+    parametersSchemaJson: json('parameters_schema_json').notNull(),
+    kind: varchar('kind', { length: 32 }).notNull(), // builtin | webhook
+    builtinHandler: varchar('builtin_handler', { length: 128 }),
+    webhookUrl: varchar('webhook_url', { length: 1024 }),
+    webhookSecretRef: varchar('webhook_secret_ref', { length: 128 }),
     isEnabled: boolean('is_enabled').notNull().default(true),
-    timeoutMs: integer('timeout_ms').notNull().default(10000),
-    maxOutputChars: integer('max_output_chars').notNull().default(6000),
-    gatingJson: jsonb('gating_json').notNull().default(sql`'{}'::jsonb`),
+    timeoutMs: int('timeout_ms').notNull().default(10000),
+    maxOutputChars: int('max_output_chars').notNull().default(6000),
+    gatingJson: json('gating_json').notNull().$defaultFn(() => ({})),
     idempotent: boolean('idempotent').notNull().default(false),
     receivesPii: boolean('receives_pii').notNull().default(false),
     sideEffects: boolean('side_effects').notNull().default(false),
-    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
-    version: integer('version').notNull().default(1),
-    sortOrder: integer('sort_order').notNull().default(0),
-    updatedBy: text('updated_by'),
+    consecutiveFailures: int('consecutive_failures').notNull().default(0),
+    version: int('version').notNull().default(1),
+    sortOrder: int('sort_order').notNull().default(0),
+    updatedBy: idRef('updated_by'),
     updatedAt: updatedAt(),
   },
   (t) => ({ uq: uniqueIndex('tools_ws_name_uq').on(t.workspaceId, t.name) }),
 );
 
-export const toolRevisions = pgTable('tool_revisions', {
+export const toolRevisions = mysqlTable('tool_revisions', {
   id: id(),
-  toolId: text('tool_id')
+  toolId: idRef('tool_id')
     .notNull()
     .references(() => tools.id, { onDelete: 'cascade' }),
-  version: integer('version').notNull(),
-  payloadJson: jsonb('payload_json').notNull(),
-  savedBy: text('saved_by'),
+  version: int('version').notNull(),
+  payloadJson: json('payload_json').notNull(),
+  savedBy: idRef('saved_by'),
   savedAt: createdAt(),
 });
 
 // ── Sessions & conversation items ───────────────────────────────────────────
 
-export const sessions = pgTable(
+export const sessions = mysqlTable(
   'sessions',
   {
     id: id(),
-    workspaceId: text('workspace_id')
+    workspaceId: idRef('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    publicId: text('public_id').notNull().unique(),
+    publicId: varchar('public_id', { length: 64 }).notNull().unique(),
     tokenHash: char('token_hash', { length: 64 }).notNull(),
-    profileId: text('profile_id'),
-    previousResponseId: text('previous_response_id'),
+    profileId: idRef('profile_id'),
+    previousResponseId: varchar('previous_response_id', { length: 255 }),
     summary: text('summary'),
-    stateJson: jsonb('state_json').notNull().default(sql`'{}'::jsonb`),
-    ipHash: text('ip_hash'),
+    stateJson: json('state_json').notNull().$defaultFn(() => ({})),
+    ipHash: varchar('ip_hash', { length: 64 }),
     userAgent: text('user_agent'),
     pageUrl: text('page_url'),
-    origin: text('origin'),
-    locale: text('locale'),
-    status: text('status').notNull().default('active'), // active|closed|flagged
-    turnCount: integer('turn_count').notNull().default(0),
+    origin: varchar('origin', { length: 255 }),
+    locale: varchar('locale', { length: 64 }),
+    status: varchar('status', { length: 32 }).notNull().default('active'), // active|closed|flagged
+    turnCount: int('turn_count').notNull().default(0),
     tokensIn: bigint('tokens_in', { mode: 'number' }).notNull().default(0),
     tokensOut: bigint('tokens_out', { mode: 'number' }).notNull().default(0),
     costMicros: bigint('cost_micros', { mode: 'number' }).notNull().default(0),
     createdAt: createdAt(),
-    lastActivityAt: ts('last_activity_at').notNull().defaultNow(),
+    lastActivityAt: ts('last_activity_at').notNull().$defaultFn(() => new Date()),
   },
   (t) => ({ byWs: index('sessions_ws_idx').on(t.workspaceId, t.createdAt) }),
 );
 
-export const messages = pgTable(
+export const messages = mysqlTable(
   'messages',
   {
     id: id(),
-    sessionId: text('session_id')
+    sessionId: idRef('session_id')
       .notNull()
       .references(() => sessions.id, { onDelete: 'cascade' }),
-    turnNo: integer('turn_no').notNull(),
-    seq: integer('seq').notNull(),
-    itemType: text('item_type').notNull(),
-    role: text('role'), // user | assistant | null
-    callId: text('call_id'),
-    toolName: text('tool_name'),
+    turnNo: int('turn_no').notNull(),
+    seq: int('seq').notNull(),
+    itemType: varchar('item_type', { length: 32 }).notNull(),
+    role: varchar('role', { length: 16 }), // user | assistant | null
+    callId: varchar('call_id', { length: 128 }),
+    toolName: varchar('tool_name', { length: 128 }),
     content: text('content'),
-    payloadJson: jsonb('payload_json'),
-    providerResponseId: text('provider_response_id'),
-    tokensIn: integer('tokens_in'),
-    tokensOut: integer('tokens_out'),
+    payloadJson: json('payload_json'),
+    providerResponseId: varchar('provider_response_id', { length: 255 }),
+    tokensIn: int('tokens_in'),
+    tokensOut: int('tokens_out'),
     createdAt: createdAt(),
   },
   (t) => ({ bySeq: index('messages_session_seq_idx').on(t.sessionId, t.seq) }),
 );
 
-export const toolRuns = pgTable('tool_runs', {
+export const toolRuns = mysqlTable('tool_runs', {
   id: id(),
-  sessionId: text('session_id')
+  sessionId: idRef('session_id')
     .notNull()
     .references(() => sessions.id, { onDelete: 'cascade' }),
-  messageId: text('message_id'),
-  callId: text('call_id'),
-  toolName: text('tool_name').notNull(),
-  toolVersion: integer('tool_version'),
-  argsJson: jsonb('args_json'),
-  resultJson: jsonb('result_json'),
+  messageId: idRef('message_id'),
+  callId: varchar('call_id', { length: 128 }),
+  toolName: varchar('tool_name', { length: 128 }).notNull(),
+  toolVersion: int('tool_version'),
+  argsJson: json('args_json'),
+  resultJson: json('result_json'),
   ok: boolean('ok').notNull(),
-  errorCode: text('error_code'),
-  durationMs: integer('duration_ms'),
+  errorCode: varchar('error_code', { length: 128 }),
+  durationMs: int('duration_ms'),
   isMock: boolean('is_mock').notNull().default(false),
   createdAt: createdAt(),
 });
 
-export const traces = pgTable('traces', {
+export const traces = mysqlTable('traces', {
   id: id(),
-  sessionId: text('session_id')
+  sessionId: idRef('session_id')
     .notNull()
     .references(() => sessions.id, { onDelete: 'cascade' }),
-  turnNo: integer('turn_no').notNull(),
-  roundNo: integer('round_no').notNull(),
-  requestJson: jsonb('request_json'), // secrets redacted
-  responseJson: jsonb('response_json'),
-  httpStatus: integer('http_status'),
-  latencyMs: integer('latency_ms'),
-  tokensIn: integer('tokens_in'),
-  tokensOut: integer('tokens_out'),
+  turnNo: int('turn_no').notNull(),
+  roundNo: int('round_no').notNull(),
+  requestJson: json('request_json'), // secrets redacted
+  responseJson: json('response_json'),
+  httpStatus: int('http_status'),
+  latencyMs: int('latency_ms'),
+  tokensIn: int('tokens_in'),
+  tokensOut: int('tokens_out'),
   error: text('error'),
   createdAt: createdAt(),
 });
 
 // ── Knowledge ───────────────────────────────────────────────────────────────
 
-export const collections = pgTable('collections', {
+export const collections = mysqlTable('collections', {
   id: id(),
-  workspaceId: text('workspace_id')
+  workspaceId: idRef('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
+  name: varchar('name', { length: 255 }).notNull(),
   description: text('description'),
 });
 
-export const documents = pgTable(
+export const documents = mysqlTable(
   'documents',
   {
     id: id(),
-    workspaceId: text('workspace_id')
+    workspaceId: idRef('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    title: text('title').notNull(),
-    filename: text('filename').notNull(),
-    mimeType: text('mime_type').notNull(),
+    title: varchar('title', { length: 512 }).notNull(),
+    filename: varchar('filename', { length: 512 }).notNull(),
+    mimeType: varchar('mime_type', { length: 128 }).notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
-    storageKey: text('storage_key').notNull(),
+    storageKey: varchar('storage_key', { length: 512 }).notNull(),
     sha256: char('sha256', { length: 64 }).notNull(),
-    status: text('status').notNull().default('uploaded'),
+    status: varchar('status', { length: 32 }).notNull().default('uploaded'),
     error: text('error'),
-    pageCount: integer('page_count'),
-    chunkCount: integer('chunk_count').notNull().default(0),
-    tokenCount: integer('token_count').notNull().default(0),
-    language: text('language'),
-    collectionId: text('collection_id'),
-    tagsJson: jsonb('tags_json').notNull().default(sql`'[]'::jsonb`),
+    pageCount: int('page_count'),
+    chunkCount: int('chunk_count').notNull().default(0),
+    tokenCount: int('token_count').notNull().default(0),
+    language: varchar('language', { length: 64 }),
+    collectionId: idRef('collection_id'),
+    tagsJson: json('tags_json').notNull().$defaultFn(() => [] as string[]),
     sourceUrl: text('source_url'),
     isPublished: boolean('is_published').notNull().default(true),
-    version: integer('version').notNull().default(1),
-    parserVersion: integer('parser_version'),
-    uploadedBy: text('uploaded_by'),
+    version: int('version').notNull().default(1),
+    parserVersion: int('parser_version'),
+    uploadedBy: idRef('uploaded_by'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     processedAt: ts('processed_at'),
@@ -356,125 +350,177 @@ export const documents = pgTable(
   (t) => ({ uq: uniqueIndex('documents_ws_sha_uq').on(t.workspaceId, t.sha256) }),
 );
 
-export const documentVersions = pgTable('document_versions', {
+export const documentVersions = mysqlTable('document_versions', {
   id: id(),
-  documentId: text('document_id')
+  documentId: idRef('document_id')
     .notNull()
     .references(() => documents.id, { onDelete: 'cascade' }),
-  version: integer('version').notNull(),
-  storageKey: text('storage_key').notNull(),
+  version: int('version').notNull(),
+  storageKey: varchar('storage_key', { length: 512 }).notNull(),
   sha256: char('sha256', { length: 64 }).notNull(),
-  uploadedBy: text('uploaded_by'),
+  uploadedBy: idRef('uploaded_by'),
   createdAt: createdAt(),
 });
 
-export const chunks = pgTable(
+export const chunks = mysqlTable(
   'chunks',
   {
     id: id(),
-    documentId: text('document_id')
+    documentId: idRef('document_id')
       .notNull()
       .references(() => documents.id, { onDelete: 'cascade' }),
-    workspaceId: text('workspace_id')
+    workspaceId: idRef('workspace_id')
       .notNull()
       .references(() => workspaces.id, { onDelete: 'cascade' }),
-    chunkIndex: integer('chunk_index').notNull(),
+    chunkIndex: int('chunk_index').notNull(),
     text: text('text').notNull(),
     headingPath: text('heading_path'),
-    pageFrom: integer('page_from'),
-    pageTo: integer('page_to'),
-    sheetName: text('sheet_name'),
-    rowFrom: integer('row_from'),
-    rowTo: integer('row_to'),
-    tokenCount: integer('token_count'),
+    pageFrom: int('page_from'),
+    pageTo: int('page_to'),
+    sheetName: varchar('sheet_name', { length: 255 }),
+    rowFrom: int('row_from'),
+    rowTo: int('row_to'),
+    tokenCount: int('token_count'),
     contentHash: char('content_hash', { length: 64 }),
-    tsv: tsvector('tsv'),
-    // embedding column deferred (keyword-only build; add with pgvector later)
+    // Keyword retrieval uses a MySQL FULLTEXT index on `text` (see migration);
+    // the Postgres tsvector column + GIN index are gone.
     createdAt: createdAt(),
   },
   (t) => ({
-    gin: index('chunks_tsv_gin').using('gin', t.tsv),
     byDoc: index('chunks_doc_idx').on(t.documentId, t.chunkIndex),
   }),
 );
 
-export const ingestionJobs = pgTable('ingestion_jobs', {
+export const ingestionJobs = mysqlTable('ingestion_jobs', {
   id: id(),
-  workspaceId: text('workspace_id')
+  workspaceId: idRef('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  documentId: text('document_id'),
-  kind: text('kind').notNull(), // ingest | reembed | delete
-  status: text('status').notNull().default('pending'),
-  step: text('step'),
-  attempts: integer('attempts').notNull().default(0),
+  documentId: idRef('document_id'),
+  kind: varchar('kind', { length: 32 }).notNull(), // ingest | reembed | delete
+  status: varchar('status', { length: 32 }).notNull().default('pending'),
+  step: varchar('step', { length: 64 }),
+  attempts: int('attempts').notNull().default(0),
   error: text('error'),
-  resultJson: jsonb('result_json'),
+  resultJson: json('result_json'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
 
-export const utilityAiRuns = pgTable('utility_ai_runs', {
+export const utilityAiRuns = mysqlTable('utility_ai_runs', {
   id: id(),
-  workspaceId: text('workspace_id')
+  workspaceId: idRef('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  jobId: text('job_id'),
-  task: text('task').notNull(), // embed | summarize | tag | rewrite
-  model: text('model'),
-  requestJson: jsonb('request_json'),
-  responseJson: jsonb('response_json'),
-  status: text('status'),
-  httpStatus: integer('http_status'),
-  latencyMs: integer('latency_ms'),
-  tokensIn: integer('tokens_in'),
-  tokensOut: integer('tokens_out'),
+  jobId: idRef('job_id'),
+  task: varchar('task', { length: 32 }).notNull(), // embed | summarize | tag | rewrite
+  model: varchar('model', { length: 128 }),
+  requestJson: json('request_json'),
+  responseJson: json('response_json'),
+  status: varchar('status', { length: 32 }),
+  httpStatus: int('http_status'),
+  latencyMs: int('latency_ms'),
+  tokensIn: int('tokens_in'),
+  tokensOut: int('tokens_out'),
   createdAt: createdAt(),
 });
 
 // ── Leads ───────────────────────────────────────────────────────────────────
 
-export const leads = pgTable('leads', {
+export const leads = mysqlTable('leads', {
   id: id(),
-  workspaceId: text('workspace_id')
+  workspaceId: idRef('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  sessionId: text('session_id'),
-  name: text('name'),
-  email: text('email'),
-  phone: text('phone'),
+  sessionId: idRef('session_id'),
+  name: varchar('name', { length: 255 }),
+  email: varchar('email', { length: 320 }),
+  phone: varchar('phone', { length: 64 }),
   note: text('note'),
   consent: boolean('consent').notNull().default(false),
-  consentTextVersion: text('consent_text_version'),
+  consentTextVersion: varchar('consent_text_version', { length: 64 }),
   sourcePage: text('source_page'),
-  status: text('status').notNull().default('new'), // new | contacted | closed
+  status: varchar('status', { length: 32 }).notNull().default('new'), // new | contacted | closed
   createdAt: createdAt(),
 });
 
 // ── Test cases (P2) ─────────────────────────────────────────────────────────
 
-export const testCases = pgTable('test_cases', {
+export const testCases = mysqlTable('test_cases', {
   id: id(),
-  workspaceId: text('workspace_id')
+  workspaceId: idRef('workspace_id')
     .notNull()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  messagesJson: jsonb('messages_json').notNull(),
-  assertionsJson: jsonb('assertions_json').notNull(),
-  toolsMode: text('tools_mode').notNull().default('mock'), // live | mock
-  mockJson: jsonb('mock_json'),
+  name: varchar('name', { length: 255 }).notNull(),
+  messagesJson: json('messages_json').notNull(),
+  assertionsJson: json('assertions_json').notNull(),
+  toolsMode: varchar('tools_mode', { length: 16 }).notNull().default('mock'), // live | mock
+  mockJson: json('mock_json'),
 });
 
-export const testRuns = pgTable('test_runs', {
+export const testRuns = mysqlTable('test_runs', {
   id: id(),
-  caseId: text('case_id')
+  caseId: idRef('case_id')
     .notNull()
     .references(() => testCases.id, { onDelete: 'cascade' }),
   ok: boolean('ok').notNull(),
-  resultsJson: jsonb('results_json'),
-  rounds: integer('rounds'),
-  tokensIn: integer('tokens_in'),
-  tokensOut: integer('tokens_out'),
-  durationMs: integer('duration_ms'),
+  resultsJson: json('results_json'),
+  rounds: int('rounds'),
+  tokensIn: int('tokens_in'),
+  tokensOut: int('tokens_out'),
+  durationMs: int('duration_ms'),
   createdAt: createdAt(),
 });
+
+// ── Admin sessions & advisory locks (replace Redis on single-host deploys) ───
+
+export const adminSessions = mysqlTable(
+  'admin_sessions',
+  {
+    sid: varchar('sid', { length: 64 }).primaryKey(),
+    userId: idRef('user_id').notNull(),
+    csrfToken: varchar('csrf_token', { length: 64 }).notNull(),
+    createdAt: createdAt(),
+    expiresAt: ts('expires_at').notNull(),
+  },
+  (t) => ({ byExpiry: index('admin_sessions_expiry_idx').on(t.expiresAt) }),
+);
+
+/**
+ * Per-session advisory lock (one turn per session). A DB-row lock (token + TTL
+ * + compare-and-delete) works across a pooled connection, unlike MySQL's
+ * connection-scoped GET_LOCK.
+ */
+export const sessionLocks = mysqlTable('session_locks', {
+  sessionId: varchar('session_id', { length: 64 }).primaryKey(),
+  token: varchar('token', { length: 64 }).notNull(),
+  expiresAt: ts('expires_at').notNull(),
+});
+
+// ── Background jobs (replaces BullMQ/Redis on single-process hosting) ─────────
+// Drained by a protected endpoint that cPanel cron pings on a schedule.
+
+export const jobs = mysqlTable(
+  'jobs',
+  {
+    id: id(),
+    queue: varchar('queue', { length: 32 }).notNull(), // ingest | summary | retention | webhooks
+    status: varchar('status', { length: 16 }).notNull().default('pending'), // pending|active|done|failed
+    dedupeKey: varchar('dedupe_key', { length: 191 }),
+    payloadJson: json('payload_json').notNull(),
+    attempts: int('attempts').notNull().default(0),
+    maxAttempts: int('max_attempts').notNull().default(4),
+    runAfter: ts('run_after').notNull().$defaultFn(() => new Date()),
+    lockedAt: ts('locked_at'),
+    lockedBy: varchar('locked_by', { length: 64 }),
+    lastError: text('last_error'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => ({
+    byPoll: index('jobs_poll_idx').on(t.queue, t.status, t.runAfter),
+    dedupe: uniqueIndex('jobs_dedupe_uq').on(t.dedupeKey),
+  }),
+);
+
+export { sql };

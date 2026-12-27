@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../../db/client.js';
-import { users, workspaceMembers } from '../../db/schema.js';
+import { users, workspaceMembers, workspaces } from '../../db/schema.js';
 import { AppError, unauthorized, type Role } from '@orch/shared';
 import { verifyPassword } from './passwords.js';
 
@@ -81,14 +81,18 @@ export class AuthService {
   }
 
   /** List workspaces a user belongs to, with their role. */
-  async membershipsOf(userId: string): Promise<{ workspaceId: string; role: Role }[]> {
+  async membershipsOf(
+    userId: string,
+  ): Promise<{ workspaceId: string; name: string; role: Role }[]> {
     const rows = await this.db
       .select({
         workspaceId: workspaceMembers.workspaceId,
+        name: workspaces.name,
         role: workspaceMembers.role,
       })
       .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
       .where(eq(workspaceMembers.userId, userId));
-    return rows.map((r) => ({ workspaceId: r.workspaceId, role: r.role as Role }));
+    return rows.map((r) => ({ workspaceId: r.workspaceId, name: r.name, role: r.role as Role }));
   }
 }

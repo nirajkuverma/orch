@@ -1,34 +1,38 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { drizzle } from 'drizzle-orm/postgres-js';
-import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import { drizzle } from 'drizzle-orm/mysql2';
+import { migrate } from 'drizzle-orm/mysql2/migrator';
 import { sql } from 'drizzle-orm';
-import postgres from 'postgres';
+import mysql from 'mysql2/promise';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-/** Run Drizzle migrations and apply RLS policies against a given DB URL. */
+/**
+ * Run Drizzle migrations against a MySQL URL, then apply the post-migration
+ * SQL (FULLTEXT index for keyword retrieval). MySQL has no row-level security,
+ * so tenant isolation is enforced entirely in the application layer.
+ */
 export async function runMigrations(
   databaseUrl: string,
-  opts: { applyRls?: boolean } = {},
+  opts: { applyFulltext?: boolean } = {},
 ): Promise<void> {
-  const client = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  const conn = await mysql.createConnection({ uri: databaseUrl, multipleStatements: true });
   try {
-    const db = drizzle(client);
+    const db = drizzle(conn);
     const migrationsFolder = join(__dirname, '..', '..', 'drizzle');
     await migrate(db, { migrationsFolder });
 
-    if (opts.applyRls !== false) {
-      const rlsPath = join(__dirname, 'rls.sql');
+    if (opts.applyFulltext !== false) {
+      const ftPath = join(__dirname, 'fulltext.sql');
       try {
-        const rls = await readFile(rlsPath, 'utf8');
-        if (rls.trim()) await db.execute(sql.raw(rls));
+        const ft = await readFile(ftPath, 'utf8');
+        if (ft.trim()) await db.execute(sql.raw(ft));
       } catch {
-        /* RLS optional */
+        /* post-migration SQL optional */
       }
     }
   } finally {
-    await client.end();
+    await conn.end();
   }
 }

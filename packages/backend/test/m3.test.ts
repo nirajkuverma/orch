@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { getHarness, getStorage, type Harness } from './harness.js';
 import { users } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import { hashPassword } from '../src/domain/auth/passwords.js';
 import { KnowledgeService, type EnqueueIngest } from '../src/domain/knowledge/service.js';
 import { ingestDocument } from '../src/domain/knowledge/ingest.js';
@@ -37,14 +38,11 @@ async function ingestUpload(input: Parameters<KnowledgeService['upload']>[1]): P
 beforeAll(async () => {
   h = await getHarness();
   await getStorage();
-  const [u] = await h.db
-    .insert(users)
-    .values({
-      email: 'm3@example.com',
-      name: 'm3',
-      passwordHash: await hashPassword('password12345'),
-    })
-    .returning({ id: users.id });
+  const u = await insertReturning(h.db, users, {
+    email: 'm3@example.com',
+    name: 'm3',
+    passwordHash: await hashPassword('password12345'),
+  });
   const ws = await h.services.workspaces.create({
     name: 'Knowledge',
     slug: `knowledge-${Date.now()}`,

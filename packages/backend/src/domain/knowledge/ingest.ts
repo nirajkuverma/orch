@@ -1,4 +1,4 @@
-import { sql, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { sha256 as sha } from './hash.js';
 import type { Database, DbExecutor } from '../../db/client.js';
 import { documents, chunks } from '../../db/schema.js';
@@ -71,7 +71,7 @@ export async function ingestDocument(
     await db.transaction(async (tx) => {
       await tx.delete(chunks).where(eq(chunks.documentId, documentId));
       if (built.length > 0) {
-        await insertChunks(tx, doc.workspaceId, documentId, built, dict);
+        await insertChunks(tx, doc.workspaceId, documentId, built);
       }
       await tx
         .update(documents)
@@ -100,16 +100,18 @@ export async function ingestDocument(
   }
 }
 
-/** Insert chunks with a computed tsvector (heading path weighted). */
+/**
+ * Insert chunks. Keyword search is served by the FULLTEXT index on
+ * `chunks.text` (added in the migration), so there is no per-row index column
+ * to compute here.
+ */
 async function insertChunks(
   tx: DbExecutor,
   workspaceId: string,
   documentId: string,
   built: BuiltChunk[],
-  dict: string,
 ): Promise<void> {
   for (const c of built) {
-    const indexText = c.headingPath ? `${c.headingPath}\n${c.text}` : c.text;
     await tx.insert(chunks).values({
       documentId,
       workspaceId,
@@ -123,7 +125,6 @@ async function insertChunks(
       rowTo: c.rowTo,
       tokenCount: c.tokenCount,
       contentHash: sha(c.text),
-      tsv: sql`to_tsvector(${dict}::regconfig, ${indexText})`,
     });
   }
 }

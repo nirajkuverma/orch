@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { AppError, badRequest, notFound } from '@orch/shared';
 import type { Database } from '../../db/client.js';
+import { insertReturning, selectById } from '../../db/returning.js';
 import { tools, toolRevisions } from '../../db/schema.js';
 import { SecretsService } from '../secrets/service.js';
 import type { Gating } from './types.js';
@@ -64,30 +65,27 @@ export class ToolsService {
       webhookSecretRef = `tool_${input.name}_secret`;
       await this.secrets.put(workspaceId, webhookSecretRef, randomBytes(32).toString('base64'), userId);
     }
-    const [row] = await this.db
-      .insert(tools)
-      .values({
-        workspaceId,
-        name: input.name,
-        description: input.description ?? '',
-        parametersSchemaJson: input.parametersSchema,
-        kind: input.kind,
-        builtinHandler: input.builtinHandler,
-        webhookUrl: input.webhookUrl,
-        webhookSecretRef,
-        timeoutMs: input.timeoutMs ?? 10000,
-        maxOutputChars: input.maxOutputChars ?? 6000,
-        gatingJson: input.gating ?? {},
-        idempotent: input.idempotent ?? false,
-        receivesPii: input.receivesPii ?? false,
-        sideEffects: input.sideEffects ?? false,
-        isEnabled: input.isEnabled ?? true,
-        sortOrder: input.sortOrder ?? 0,
-        updatedBy: userId,
-      })
-      .returning();
-    await this.saveRevision(row!.id, 1, input, userId);
-    return row!;
+    const row = await insertReturning(this.db, tools, {
+      workspaceId,
+      name: input.name,
+      description: input.description ?? '',
+      parametersSchemaJson: input.parametersSchema,
+      kind: input.kind,
+      builtinHandler: input.builtinHandler,
+      webhookUrl: input.webhookUrl,
+      webhookSecretRef,
+      timeoutMs: input.timeoutMs ?? 10000,
+      maxOutputChars: input.maxOutputChars ?? 6000,
+      gatingJson: input.gating ?? {},
+      idempotent: input.idempotent ?? false,
+      receivesPii: input.receivesPii ?? false,
+      sideEffects: input.sideEffects ?? false,
+      isEnabled: input.isEnabled ?? true,
+      sortOrder: input.sortOrder ?? 0,
+      updatedBy: userId,
+    });
+    await this.saveRevision(row.id, 1, input, userId);
+    return row;
   }
 
   async update(workspaceId: string, id: string, input: ToolInput, userId?: string) {
@@ -95,7 +93,7 @@ export class ToolsService {
     if (!existing) throw notFound('not_found', 'Tool not found');
     this.validate(input);
     const version = existing.version + 1;
-    const [row] = await this.db
+    await this.db
       .update(tools)
       .set({
         name: input.name,
@@ -116,20 +114,20 @@ export class ToolsService {
         updatedBy: userId,
         updatedAt: new Date(),
       })
-      .where(and(eq(tools.workspaceId, workspaceId), eq(tools.id, id)))
-      .returning();
+      .where(and(eq(tools.workspaceId, workspaceId), eq(tools.id, id)));
+    const row = await selectById(this.db, tools, id);
     await this.saveRevision(id, version, input, userId);
-    return row!;
+    return row;
   }
 
   async setEnabled(workspaceId: string, id: string, enabled: boolean) {
-    const [row] = await this.db
+    const existing = await this.get(workspaceId, id);
+    if (!existing) throw notFound('not_found', 'Tool not found');
+    await this.db
       .update(tools)
       .set({ isEnabled: enabled, consecutiveFailures: enabled ? 0 : undefined })
-      .where(and(eq(tools.workspaceId, workspaceId), eq(tools.id, id)))
-      .returning();
-    if (!row) throw notFound('not_found', 'Tool not found');
-    return row;
+      .where(and(eq(tools.workspaceId, workspaceId), eq(tools.id, id)));
+    return selectById(this.db, tools, id);
   }
 
   async remove(workspaceId: string, id: string) {

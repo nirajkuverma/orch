@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { getHarness, type Harness } from './harness.js';
 import { users, sessions } from '../src/db/schema.js';
+import { insertReturning } from '../src/db/returning.js';
 import { hashPassword } from '../src/domain/auth/passwords.js';
 import { ToolRunner } from '../src/domain/tools/runner.js';
 import { getBuiltins } from '../src/domain/tools/builtins.js';
@@ -16,14 +17,11 @@ let sessionId: string;
 beforeAll(async () => {
   h = await getHarness();
 
-  const [u] = await h.db
-    .insert(users)
-    .values({
-      email: 'm2@example.com',
-      name: 'm2',
-      passwordHash: await hashPassword('password12345'),
-    })
-    .returning({ id: users.id });
+  const u = await insertReturning(h.db, users, {
+    email: 'm2@example.com',
+    name: 'm2',
+    passwordHash: await hashPassword('password12345'),
+  });
   const ws = await h.services.workspaces.create({
     name: 'Tools',
     slug: `tools-${Date.now()}`,
@@ -32,16 +30,13 @@ beforeAll(async () => {
   wsId = ws.id;
   await h.services.settings.patch(wsId, { provider_host_allowlist: ['127.0.0.1'] });
 
-  const [s] = await h.db
-    .insert(sessions)
-    .values({
-      workspaceId: wsId,
-      publicId: `pub-${Date.now()}`,
-      tokenHash: 'a'.repeat(64),
-      status: 'active',
-    })
-    .returning({ id: sessions.id });
-  sessionId = s!.id;
+  const s = await insertReturning(h.db, sessions, {
+    workspaceId: wsId,
+    publicId: `pub-${Date.now()}`,
+    tokenHash: 'a'.repeat(64),
+    status: 'active',
+  });
+  sessionId = s.id;
 
   server = createServer((req, res) => {
     if (req.url === '/slow') {

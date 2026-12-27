@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { uuidv7 } from 'uuidv7';
 import type { Database } from '../../db/client.js';
 import { workspaces, workspaceMembers, tools } from '../../db/schema.js';
 import type { Role } from '@orch/shared';
@@ -16,25 +17,25 @@ export class WorkspaceService {
     ownerUserId: string;
   }): Promise<{ id: string }> {
     const ipSalt = randomBytes(32).toString('base64');
-    const [ws] = await this.db
-      .insert(workspaces)
-      .values({
-        name: input.name,
-        slug: input.slug,
-        timezone: input.timezone ?? 'UTC',
-        ipSalt,
-      })
-      .returning({ id: workspaces.id });
+    // MySQL has no RETURNING: generate the id up front so we can reference it.
+    const id = uuidv7();
+    await this.db.insert(workspaces).values({
+      id,
+      name: input.name,
+      slug: input.slug,
+      timezone: input.timezone ?? 'UTC',
+      ipSalt,
+    });
 
     await this.db.insert(workspaceMembers).values({
-      workspaceId: ws!.id,
+      workspaceId: id,
       userId: input.ownerUserId,
       role: 'owner',
     });
 
-    await new SettingsService(this.db).ensureDefaults(ws!.id);
-    await this.seedBuiltinTools(ws!.id);
-    return { id: ws!.id };
+    await new SettingsService(this.db).ensureDefaults(id);
+    await this.seedBuiltinTools(id);
+    return { id };
   }
 
   /** Seed the built-in tool rows (spec §9.1) so the loop can offer and run them. */
@@ -54,7 +55,8 @@ export class WorkspaceService {
           sideEffects: def.sideEffects ?? false,
           sortOrder: sort++,
         })
-        .onConflictDoNothing();
+        // No-op on the (workspace_id, name) unique conflict = "do nothing".
+        .onDuplicateKeyUpdate({ set: { name: sql`name` } });
     }
   }
 
@@ -62,10 +64,7 @@ export class WorkspaceService {
     await this.db
       .insert(workspaceMembers)
       .values({ workspaceId, userId, role })
-      .onConflictDoUpdate({
-        target: [workspaceMembers.workspaceId, workspaceMembers.userId],
-        set: { role },
-      });
+      .onDuplicateKeyUpdate({ set: { role } });
   }
 
   async get(workspaceId: string) {

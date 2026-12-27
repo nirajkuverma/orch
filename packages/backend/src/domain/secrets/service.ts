@@ -22,10 +22,7 @@ export class SecretsService {
     await this.db
       .insert(secrets)
       .values({ workspaceId, name, ciphertext, keyVersion, createdBy })
-      .onConflictDoUpdate({
-        target: [secrets.workspaceId, secrets.name],
-        set: { ciphertext, keyVersion },
-      });
+      .onDuplicateKeyUpdate({ set: { ciphertext, keyVersion } });
     return { name };
   }
 
