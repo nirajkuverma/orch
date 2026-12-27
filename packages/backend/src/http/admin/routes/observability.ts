@@ -12,6 +12,17 @@ import {
 } from '../middleware.js';
 import { sessions, messages, traces, toolRuns } from '../../../db/schema.js';
 import { ReportsService } from '../../../domain/reports/service.js';
+import { eraseVisitor } from '../../../domain/privacy/service.js';
+
+const EraseBody = z
+  .object({
+    session_public_id: z.string().min(1).optional(),
+    email: z.string().email().optional(),
+    ip_hash: z.string().min(1).optional(),
+  })
+  .refine((b) => b.session_public_id || b.email || b.ip_hash, {
+    message: 'Provide a session id, email, or IP hash',
+  });
 
 /**
  * Admin observability & reporting routes (spec §14.4, §15.3): conversation
@@ -122,6 +133,35 @@ export function observabilityRoutes(): Router {
     asyncHandler(async (req, res) => {
       const reports = new ReportsService(req.services.db);
       res.json({ ok: true, unanswered: await reports.unanswered(currentWorkspaceId(req)) });
+    }),
+  );
+
+  // Erase a single widget visitor's data (GDPR "forget me"). Admin-only; scoped
+  // to the current workspace. Deletes their sessions (messages/traces/tool runs
+  // cascade) and any leads matched by session, email or IP hash.
+  r.post(
+    '/privacy/erase',
+    requireAuth,
+    requireCsrf,
+    requireWorkspace,
+    requireRole('admin'),
+    asyncHandler(async (req, res) => {
+      const parsed = EraseBody.safeParse(req.body);
+      if (!parsed.success) throw badRequest('invalid_request', 'Provide a session id, email, or IP hash');
+      const wsId = currentWorkspaceId(req);
+      const result = await eraseVisitor(req.services.db, wsId, {
+        sessionPublicId: parsed.data.session_public_id,
+        email: parsed.data.email,
+        ipHash: parsed.data.ip_hash,
+      });
+      await req.services.audit.record({
+        workspaceId: wsId,
+        userId: req.auth!.user.id,
+        action: 'privacy.erase',
+        targetType: 'visitor',
+        targetId: parsed.data.session_public_id ?? parsed.data.email ?? parsed.data.ip_hash,
+      });
+      res.json({ ok: true, ...result });
     }),
   );
 

@@ -4,6 +4,7 @@ import { AuditService } from '../domain/audit/service.js';
 import { SettingsService } from '../domain/settings/service.js';
 import { SecretsService } from '../domain/secrets/service.js';
 import { WorkspaceService } from '../domain/workspaces/service.js';
+import { UsersService } from '../domain/users/service.js';
 import { ProviderService } from '../domain/provider/service.js';
 import { ToolsService } from '../domain/tools/service.js';
 import { KnowledgeService } from '../domain/knowledge/service.js';
@@ -20,6 +21,7 @@ export interface Services {
   settings: SettingsService;
   secrets: SecretsService;
   workspaces: WorkspaceService;
+  users: UsersService;
   provider: ProviderService;
   tools: ToolsService;
   knowledge: KnowledgeService;
@@ -38,6 +40,7 @@ export function buildServices(db: Database): Services {
     settings: new SettingsService(db),
     secrets: new SecretsService(db),
     workspaces: new WorkspaceService(db),
+    users: new UsersService(db),
     provider: new ProviderService(db),
     tools: new ToolsService(db),
     knowledge: new KnowledgeService(db, (data) => enqueueIngest(db, data)),

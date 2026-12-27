@@ -12,6 +12,7 @@ import { Tools } from './screens/Tools.js';
 import { Conversations } from './screens/Conversations.js';
 import { Leads } from './screens/Leads.js';
 import { Settings } from './screens/Settings.js';
+import { Team } from './screens/Team.js';
 
 export function App() {
   const me = useQuery<Me>({ queryKey: ['me'], queryFn: () => api.me() });
@@ -50,6 +51,7 @@ function Shell({ me }: { me: Me }) {
         <Route path="/conversations" element={<Conversations />} />
         <Route path="/leads" element={<Leads />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/team" element={<Team me={me} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

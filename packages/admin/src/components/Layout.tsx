@@ -12,6 +12,7 @@ const NAV = [
   ['/conversations', 'Conversations'],
   ['/leads', 'Leads'],
   ['/settings', 'Settings'],
+  ['/team', 'Team & privacy'],
 ] as const;
 
 export function Layout({

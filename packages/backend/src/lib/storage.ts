@@ -1,4 +1,4 @@
-import { mkdir, writeFile, readFile, unlink } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, unlink, rm } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { loadEnv } from '../config/env.js';
 
@@ -64,6 +64,18 @@ export async function deleteObject(key: string): Promise<void> {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }
+}
+
+/**
+ * Recursively delete everything under a key prefix (e.g. all files for one
+ * workspace: `workspaces/{id}`). Used when a workspace is deleted — the DB rows
+ * cascade away, but the uploaded files on disk must be removed explicitly.
+ * The prefix is resolved through pathFor so it cannot escape STORAGE_DIR.
+ */
+export async function deletePrefix(prefix: string): Promise<void> {
+  const path = pathFor(prefix);
+  if (path === baseDir()) throw new Error('refusing_to_delete_storage_root');
+  await rm(path, { recursive: true, force: true });
 }
 
 /**

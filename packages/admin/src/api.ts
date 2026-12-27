@@ -137,6 +137,49 @@ export const api = {
     return request<{ workspace: { id: string } }>('POST', '/workspaces', { name, slug });
   },
 
+  /** Members of the active workspace. */
+  async listMembers(): Promise<{ userId: string; email: string; name: string; role: string }[]> {
+    const r = await request<{ members: { userId: string; email: string; name: string; role: string }[] }>(
+      'GET',
+      `/workspaces/${workspaceId}/members`,
+    );
+    return r.members;
+  },
+
+  /** Add an existing account (by email) to the active workspace. */
+  async addMember(email: string, role: string): Promise<void> {
+    await request('POST', `/workspaces/${workspaceId}/members`, { email, role });
+  },
+
+  /** Remove a member from the active workspace (refused for the sole owner). */
+  async removeMember(userId: string): Promise<void> {
+    await request('DELETE', `/workspaces/${workspaceId}/members/${userId}`);
+  },
+
+  /** Delete the active client (workspace) and everything it owns. Irreversible. */
+  async deleteWorkspace(): Promise<void> {
+    await request('DELETE', `/workspaces/${workspaceId}`);
+  },
+
+  /** Delete a login account entirely. `purgeAudit` also erases its audit trail. */
+  async deleteUser(userId: string, purgeAudit: boolean): Promise<void> {
+    await request('DELETE', `/users/${userId}${purgeAudit ? '?purge_audit=true' : ''}`);
+  },
+
+  /** Erase one widget visitor's data (sessions, messages, leads) by any of
+   *  session id / email / IP hash, scoped to the active workspace. */
+  async erasePrivacy(selector: {
+    session_public_id?: string;
+    email?: string;
+    ip_hash?: string;
+  }): Promise<{ sessionsDeleted: number; leadsDeleted: number }> {
+    return request<{ sessionsDeleted: number; leadsDeleted: number }>(
+      'POST',
+      '/privacy/erase',
+      selector,
+    );
+  },
+
   /** Upload a document via multipart (not JSON). */
   async uploadDocument(file: File, title?: string): Promise<{ documentId: string; duplicate: boolean }> {
     const form = new FormData();
