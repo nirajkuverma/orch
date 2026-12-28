@@ -1,0 +1,27 @@
+# Keep the build context small and the image clean. Crucially, never copy host
+# node_modules (Windows native builds would break Linux) or local secrets.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.git
+.github
+.env
+.env.*
+!.env.example
+
+# Local data / container volumes
+data/
+mysqldata/
+pgdata/
+redisdata/
+s3data/
+miniodata/
+
+# Misc
+*.log
+coverage/
+.turbo/
+.vite/
+.cache/
+tmp/
+.DS_Store
