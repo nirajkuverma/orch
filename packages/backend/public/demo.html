@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Acme Widgets — Orc Chat demo</title>
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: #1a2233;
+        background: #f6f8fc;
+        line-height: 1.6;
+      }
+      header {
+        background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+        color: #fff;
+        padding: 4.5rem 1.5rem 5.5rem;
+        text-align: center;
+      }
+      header h1 { margin: 0 0 .5rem; font-size: clamp(2rem, 5vw, 3rem); }
+      header p { margin: 0 auto; max-width: 40rem; opacity: .92; font-size: 1.1rem; }
+      main {
+        max-width: 60rem;
+        margin: -3rem auto 5rem;
+        padding: 0 1.25rem;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #e6e9f2;
+        border-radius: 16px;
+        padding: 1.75rem 2rem;
+        box-shadow: 0 10px 30px rgba(31, 41, 85, .06);
+        margin-bottom: 1.25rem;
+      }
+      .grid { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+      .card h2 { margin: 0 0 .4rem; font-size: 1.15rem; }
+      .card p { margin: 0; color: #55607a; }
+      .price { font-size: 2rem; font-weight: 700; color: #4f46e5; }
+      .hint {
+        background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3;
+        border-radius: 12px; padding: 1rem 1.25rem; font-size: .95rem;
+      }
+      .missing {
+        background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+        border-radius: 12px; padding: 1rem 1.25rem; font-size: .95rem;
+      }
+      code { background: #eef1f8; padding: .1rem .35rem; border-radius: 6px; font-size: .9em; }
+      footer { text-align: center; color: #8a93a8; padding: 2rem 1rem 4rem; font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Acme Widgets</h1>
+      <p>Premium widgets for every occasion. This is a sample website — the chat
+        assistant in the corner is powered by your Orchestrator deployment.</p>
+    </header>
+
+    <main>
+      <div id="status"></div>
+
+      <div class="card">
+        <h2>Ask our assistant anything</h2>
+        <p>Look for the chat bar at the bottom of the screen. Try asking about
+          pricing, shipping, or returns — it answers from the knowledge you load
+          into the admin panel.</p>
+      </div>
+
+      <div class="grid">
+        <div class="card"><div class="price">$99</div><h2>Starter Widget</h2><p>Everything you need to get going.</p></div>
+        <div class="card"><div class="price">$199</div><h2>Pro Widget</h2><p>For teams that ship fast.</p></div>
+        <div class="card"><div class="price">$499</div><h2>Enterprise Widget</h2><p>Scale without limits.</p></div>
+      </div>
+    </main>
+
+    <footer>Acme Widgets — demo page served by the Orchestrator backend.</footer>
+
+    <script>
+      // The widget key is passed in the URL (?key=XXXXXXXX). The key is not a
+      // secret — it is visible in page source; the per-key origin allowlist is
+      // what restricts use. We inject the widget <script> with that key, served
+      // from (and pointed at) this same origin.
+      (function () {
+        var params = new URLSearchParams(location.search);
+        var key = params.get('key');
+        var status = document.getElementById('status');
+        if (!key) {
+          status.innerHTML =
+            '<div class="missing">No widget key. Open this page as ' +
+            '<code>/demo?key=YOUR_8_DIGIT_KEY</code> (create one in the admin ' +
+            'Install screen and allow-list this origin).</div>';
+          return;
+        }
+        status.innerHTML =
+          '<div class="hint">Widget key <code>' + key.replace(/[^0-9]/g, '') +
+          '</code> loaded. The chat bar should appear below.</div>';
+        var s = document.createElement('script');
+        s.src = '/widget/v1/orc-chat.js';
+        s.async = true;
+        s.setAttribute('data-orc-key', key.replace(/[^0-9]/g, ''));
+        s.setAttribute('data-orc-base', location.origin);
+        document.body.appendChild(s);
+      })();
+    </script>
+  </body>
+</html>
