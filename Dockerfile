@@ -26,6 +26,7 @@ RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @orch/shared build \
  && pnpm --filter @orch/backend build \
  && pnpm --filter @orch/widget build \
+ && pnpm --filter @orch/admin build \
  # tsc does not copy non-TS files: the migrator reads this from dist/db.
  && cp packages/backend/src/db/fulltext.sql packages/backend/dist/db/fulltext.sql \
  # Drop dev dependencies; keep the workspace layout + native prod modules.

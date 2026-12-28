@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import express, { type Express } from 'express';
 import { sql } from 'drizzle-orm';
 import { baseContext, errorHandler } from './middleware/common.js';
@@ -48,6 +49,21 @@ export function buildApp(services: Services): Express {
   app.use('/v1/admin', adminRouter());
   app.use('/v1/widget', publicRouter());
   app.use('/internal', internalRouter());
+
+  // Serve the built admin SPA from the same origin as the API. The SPA calls
+  // the API with relative paths (/v1/admin/...) and relies on the same-origin
+  // session cookie, so it must share this origin — a separate host would not
+  // send the SameSite=Lax cookie. Resolves to packages/admin/dist in dev+build.
+  // Registered after the API routers so those paths are never shadowed; the
+  // fallback returns index.html for client-side routes but leaves API 404s
+  // (and the /widget, /healthz, /readyz paths) as JSON.
+  const adminDist = fileURLToPath(new URL('../../../admin/dist', import.meta.url));
+  app.use(express.static(adminDist));
+  app.get(/^\/(?!v1\/|internal\/|widget\/|healthz\b|readyz\b).*/, (_req, res, next) => {
+    res.sendFile(join(adminDist, 'index.html'), (err) => {
+      if (err) next();
+    });
+  });
 
   app.use(errorHandler());
   return app;
